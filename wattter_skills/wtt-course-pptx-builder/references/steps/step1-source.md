@@ -14,9 +14,11 @@ description: Step 1 detail — 三流程闸口 + 源内容转 Markdown
 2. 运行 `python3 ${SKILL_DIR}/scripts/validate_course_handoff.py <bundle>`。
 3. 验证通过后，把 `course_contract.json + pages.jsonl` 视为内容真源；若含 design profile，再用 `--require-design` 校验。检查并读取同包随附的 `render_request.md`，保留其中用户原话、模板名称/路径及来源；不能只读 design profile 后把明确模板请求丢失。
 4. 未经 contract policy 和用户明确授权，不重排、不改页数、不扩知识范围。
-5. 未知协议版本或验证失败时列出原始错误；若另有普通源材料，可回退 1b，但不得猜字段。
+5. 未知协议版本或验证失败时列出原始错误，保留交接入口。仅在用户另选普通材料重新编制时进入 1b。
 
-标准交接只是可选快速路径，不改变下面的路由选择，也不要求安装 generator 或 scriptwriter。
+只有可读 Markdown 分镜时，将原文件复制到项目 `sources/storyboard/`，保留分片顺序与页码。识别 YAML/JSON 页级 `key_content`，或逐页 Markdown 标出的「屏幕内容（key_content）」区段；保留上屏来源说明，排除画面和备注。多文件在检查时可逐份传 `--storyboard <文件>`。无法区分屏幕原句与画面说明时列出对应页或文件，请分镜端明确屏幕正文后继续。
+
+以上交接与模板选择分别处理。仅有普通文章、大纲或素材的任务沿用 1b。
 
 `render_request.md` 是可选的渲染请求附件，不是内容契约的新必填字段；旧包缺少它时读取当前对话的用户请求。路由同时核对当前请求与附件中的原话：用户本次明确选择 Deck 时，按该选择进入 Deck Route，旧包的 `free/full-free` 路由、自由风格或其他冲突视觉推荐不能覆盖它。把被替代的视觉字段及依据记入新项目 `design_spec.md`，据此重建 `spec_lock.md` 和缓存，不沿用旧锁；未被本次请求改变的内容、页序和教学约束仍继承。附件与当前请求冲突时以当前用户请求为准，不把上游自行推荐写成用户指定。
 

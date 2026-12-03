@@ -15,6 +15,7 @@ Read references/modes/<locked-mode>.md            # 叙事骨架（spec_lock.md 
 Read references/visual-styles/<locked-style>.md   # 美学风格（spec_lock.md `visual_style`）
 ```
 
+> 已有分镜时，叙事模式只帮助呈现已选关系，逐页用分镜原文；页标题和正文不按模式另写。
 > 若 `mode: custom` 或 `visual_style: custom`，跳过该预设文件，改用 `spec_lock.md` 中的 `mode_behavior` / `visual_style_behavior`。不要通配 `modes/` 或 `visual-styles/`。
 
 ## 单代理 + 页级状态子模式（serial-with-state）
@@ -103,7 +104,7 @@ python3 ${SKILL_DIR}/scripts/svg_quality_checker.py <project_path> --summary-onl
 > ⚠️ **仅主代理**：SVG 生成必须留在当前主代理——页面设计依赖完整上游上下文。不要委派给子代理。
 > ⚠️ **生成节奏**：在同一连续上下文中逐页、逐张、按顺序生成。不要批量（例如 5 张一组）。
 
-**图层化生成（按 route）**：Deck Route 使用选定包及锁定模式的背景/视觉壳，禁止引入 HTML Background；`themed_rebuild` 可用原生形状重建同 Deck 视觉语言，不能冒称资产保真。Free Route 中使用 HTML 背景的页面为 [全幅 HTML-PNG 背景层（`<image>` 首子元素，包在 `<g id="bg-<template>">`）] + [SVG 文字/内容层叠加]；PNG 来自 `spec_lock.html_backgrounds`。这些页的 cover/ending/chapter 文字按 manifest `text_slots` 放置（见 [`../executor-base.md`](../executor-base.md) §3.3）；其他页面按锁定背景和内容关系构建。详见 [`../shared-standards.md`](../shared-standards.md) §4。
+**图层化生成（按 route）**：分镜未提供上屏文案的模板文字槽位留空。Deck Route 使用选定包及锁定模式的背景/视觉壳，禁止引入 HTML Background；`themed_rebuild` 可用原生形状重建同 Deck 视觉语言，不能冒称资产保真。Free Route 中使用 HTML 背景的页面为 [全幅 HTML-PNG 背景层（`<image>` 首子元素，包在 `<g id="bg-<template>">`）] + [SVG 文字/内容层叠加]；PNG 来自 `spec_lock.html_backgrounds`。这些页的 cover/ending/chapter 文字按 manifest `text_slots` 放置（见 [`../executor-base.md`](../executor-base.md) §3.3）；其他页面按锁定背景和内容关系构建。详见 [`../shared-standards.md`](../shared-standards.md) §4。
 
 **视觉构建阶段**：SVG 页面在一次连续过程中逐页生成 → `<project_path>/svg_output/`
 
@@ -126,8 +127,9 @@ python3 ${SKILL_DIR}/scripts/consistency_checker.py <project_path> --against-anc
 
 - `validate_mirror_fidelity.py` 仅检查 `page_render_modes=mirror` 的页面；旧项目缺失该段时维持整本 mirror 的兼容行为。
 - `validate_template_usage.py` 按 `page_shell_requirements` 检查 `brand_shell` 的全部必需角色；`background` 必须使用锁定模板资产并 full-bleed，禁止用通用背景加角标冒充模板壳。缺少任一必需角色时必须修页或改用 `themed_rebuild`。
-- `validate_content_fidelity.py` 检查 handoff `slide_text` 的结构化可见叶文本；旧 `raw_markdown` 作者说明跳过并警告，其他缺项仍硬失败。输入明确有 handoff 时 `SKIP` 是发现失败，先修路径。
-- 课程教学分镜同时运行 `validate_teaching_contract.py <bundle>`；按 source_coverage.md 对原要求逐条阅读实际页/示范/练习证据。页号和文字命中不等于原教学目标兑现。导出课堂交付版另加 `--ready-for-class`；缺口只允许交付注明 draft 的样稿。
+- `validate_content_fidelity.py` 逐页核对源文字与输出，报告漏字、多出的文字和改动。可读分镜可显式传 `--storyboard <原稿.md>`（每个分片重复一次）。出现任何差异，按原文修页面；已提供分镜时 `SKIP` 表示来源未识别，先恢复来源。
+- 结构标识限当前页的独立页尾页码，以及原量规每行均有 `dimension/score/standard` 时逐列对应的一组表头「评价维度、分值、检查标准」。其他可见标签须有本页上屏原文。
+- 有机器教学交接包时同时运行 `validate_teaching_contract.py <bundle>`；按 source_coverage.md 对原要求逐条阅读实际页/示范/练习证据。页号和文字命中不等于原教学目标兑现。导出课堂交付版另加 `--ready-for-class`；缺口只允许交付注明 draft 的样稿。
 - `validate_asset_usage.py` 检查 Deck/Free Route 隔离，并核对 `page_assets` 声明与 SVG 的 `data-wtt-source` 标记；声明了模板/chart 资产却未实际使用时硬失败。
 - 存在分镜画面说明时，所有路由按[构图兑现](../composition-realization.md)核对实际页面。Deck Route 另逐页查看实际渲染与逐页结构计划：先检查代表性的示范、操作或练习页，再完成全套检查；最终用 Step 7 的实际 PPTX 渲染补齐证据。核对第一眼焦点、文本层级、动作/产出定位和阅读顺序，不能把同尺寸文本框堆叠或页头换色当作模板优化通过。结构检查通过不代替此项；未取得真实渲染时写明视觉未验证。
 - `--mirror-mode` 保留 XML、画布、图片引用、动画与 CTA 检查，但不要求 canonical 模板改造成通用分层背景；必须与 mirror fidelity validator 配套，不能单独替代保真闸口。

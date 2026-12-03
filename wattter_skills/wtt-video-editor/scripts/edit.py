@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import shlex
+import sys
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -118,6 +119,7 @@ class Clip:
     mode: str
     overlap: int
     zoom: float
+    source_gain: float
 
     @property
     def frames(self):
@@ -128,7 +130,7 @@ def read_clips(config, parent, fps):
     clips = []
     for idx, entry in enumerate(config, 1):
         label = f"第 {idx} 段"
-        check_keys(entry, "path in out audio_fade_in audio_fade_out transition zoom note", label)
+        check_keys(entry, "path in out audio_fade_in audio_fade_out transition zoom source_gain note", label)
         if not isinstance(entry.get("path"), str) or not entry["path"]:
             raise ValueError(f"{label} 缺少素材路径")
         path = (parent / entry["path"]).resolve()
@@ -158,7 +160,8 @@ def read_clips(config, parent, fps):
         if zoom < 1:
             raise ValueError(f"{label} zoom 为居中放大倍率，须大于或等于 1")
         clips.append(Clip(path, video["index"], audio["index"] if audio else None,
-                          delay, start, end, fade_in, fade_out, mode, overlap, zoom))
+                          delay, start, end, fade_in, fade_out, mode, overlap, zoom,
+                          gain(entry.get("source_gain", 1), f"{label} source_gain")))
     return clips
 
 
@@ -185,6 +188,8 @@ def clip_filters(index, clip, width, height, fps):
             f"apad=whole_len={end_sample}"
         )
     audio += f",atrim=start_sample={first_sample}:end_sample={end_sample},asetpts=N/SR/TB"
+    if clip.source_gain != 1:
+        audio += f",volume={clip.source_gain}"
     if clip.fade_in:
         audio += f",afade=t=in:ss=0:ns={clip.fade_in}"
     if clip.fade_out:
@@ -228,9 +233,90 @@ def assemble(clips, width, height, fps):
     return ";".join(filters), video, audio, cursor, timeline
 
 
+def gain(value, label):
+    if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 16:
+        raise ValueError(f"{label} 需要 0 到 16 的线性音量")
+    return value
+
+
+def audio_samples(path):
+    # Measure decoded audio; container duration may include video or encoder padding.
+    if not path.is_file():
+        raise ValueError(f"找不到音频 {path}")
+    packets = run(*FFMPEG, "-xerror", "-i", path, "-map", "0:a:0", "-ar", str(SAMPLE_RATE),
+                  "-ac", "2", "-c:a", "pcm_s16le", "-f", "framecrc", "-")
+    samples = sum(int(row.split(",")[3]) for row in packets.splitlines() if row.startswith("0,"))
+    if not samples:
+        raise ValueError(f"音轨解码后为空 {path}")
+    return samples
+
+
+def soundtrack(config, parent, inputs, base, first_input, total):
+    check_keys(config, "tracks duck_music", "soundtrack")
+    entries = config.get("tracks")
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("soundtrack.tracks 需要非空数组")
+    duck = config.get("duck_music", True)
+    if type(duck) is not bool:
+        raise ValueError("duck_music 需要布尔值")
+    filters, report, durations = [], [], {}
+    buses = {"voice": [], "music": []}
+    for i, entry in enumerate(entries):
+        label = f"soundtrack.tracks[{i}]"
+        check_keys(entry, "role path at in out gain fade_in fade_out note", label)
+        role = entry.get("role")
+        if role not in ("voice", "music") or not isinstance(entry.get("path"), str) or not entry["path"]:
+            raise ValueError(f"{label} 需要 role（voice 或 music）与 path")
+        path = (parent / entry["path"]).resolve()
+        if path not in durations:
+            durations[path] = audio_samples(path)
+        def samples(key, default=0):
+            return round(number(entry.get(key, default), f"{label}.{key}") * SAMPLE_RATE)
+        at, start = samples("at"), samples("in")
+        end = samples("out") if "out" in entry else durations[path]
+        if not 0 <= start < end <= durations[path] or at >= total:
+            raise ValueError(f"{label} 的源区间或成片入点越界")
+        if role == "music" and "out" not in entry:
+            end = min(end, start + total - at)
+        length = end - start
+        if at + length > total:
+            raise ValueError(f"{label} 超出成片末尾，请调整台词、乐句或入点")
+        fi, fo = samples("fade_in"), samples("fade_out")
+        if fi + fo > length:
+            raise ValueError(f"{label} 的淡化超过有效区间")
+        level = gain(entry.get("gain", 1), f"{label}.gain")
+        inputs.extend(("-i", path))
+        chain = (f"[{first_input+i}:a:0]aresample={SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                 f"atrim=start_sample={start}:end_sample={end},asetpts=N/SR/TB,volume={level}")
+        if fi:
+            chain += f",afade=t=in:ss=0:ns={fi}"
+        if fo:
+            chain += f",afade=t=out:ss={length-fo}:ns={fo}"
+        tag = f"[ext{i}]"
+        filters.append(chain + f",adelay={at}S:all=1{tag}")
+        buses[role].append(tag)
+        report.append({"role": role, "path": str(path), "source_in": start/SAMPLE_RATE,
+                       "source_out": end/SAMPLE_RATE, "timeline_in": at/SAMPLE_RATE,
+                       "timeline_out": (at+length)/SAMPLE_RATE, "gain": level,
+                       "fade_in": fi/SAMPLE_RATE, "fade_out": fo/SAMPLE_RATE})
+    for role, tags in buses.items():
+        if tags:
+            filters.append("".join(tags) + f"amix=inputs={len(tags)}:normalize=0,"
+                           f"apad=whole_len={total}[{role}]")
+    if duck and all(buses.values()):
+        filters.extend(("[voice]asplit[spoken][key]",
+                        "[music][key]sidechaincompress=threshold=0.025:ratio=6:attack=12:release=280[bed]"))
+        tracks = [base, "[spoken]", "[bed]"]
+    else:
+        tracks = [base] + [f"[{role}]" for role, tags in buses.items() if tags]
+    filters.append("".join(tracks) + f"amix=inputs={len(tracks)}:duration=first:normalize=0,"
+                   f"alimiter=limit=0.95:level=0:latency=1,atrim=end_sample={total}[soundtrack]")
+    return ";".join(filters), report
+
+
 def render(plan, output):
     config = json.loads(plan.read_text(encoding="utf-8"))
-    check_keys(config, "width height fps clips", "剪接单")
+    check_keys(config, "width height fps clips soundtrack", "剪接单")
     width, height, fps = (config.get(key) for key in ("width", "height", "fps"))
     if any(type(size) is not int or size < 2 or size % 2 for size in (width, height)):
         raise ValueError("width 和 height 须为正偶数")
@@ -245,6 +331,12 @@ def render(plan, output):
     graph, video_label, audio_label, frames, timeline = assemble(clips, width, height, fps)
     output.parent.mkdir(parents=True, exist_ok=True)
     inputs = [arg for clip in clips for arg in ("-i", clip.path)]
+    tracks = []
+    if "soundtrack" in config:
+        extra, tracks = soundtrack(config["soundtrack"], plan.parent, inputs, audio_label,
+                                   len(clips), frames * SAMPLE_RATE // fps)
+        graph += ";" + extra
+        audio_label = "[soundtrack]"
     with TemporaryDirectory(prefix=".ffedit-", dir=output.parent) as directory:
         candidate = Path(directory) / "render.mp4"
         run(*FFMPEG, "-xerror", *inputs, "-filter_complex", graph,
@@ -264,7 +356,50 @@ def render(plan, output):
             "-f", "null", "-")
         os.link(candidate, output)
     return {"output": str(output), "fps": fps, "frames": frames,
-            "seconds": frames / fps, "timeline": timeline}
+            "seconds": frames / fps, "timeline": timeline, **({"soundtrack": tracks} if tracks else {})}
+
+
+def make_voice(args):
+    if not args.text.read_text(encoding="utf-8").strip():
+        raise ValueError("台词文件为空")
+    output = args.output.absolute()
+    if output.suffix.lower() != ".wav" or output.exists() or output.is_symlink():
+        raise ValueError("请指定一个尚不存在的 WAV 输出路径")
+    if args.system_voice and args.narration_style == 'live-spoken':
+        raise ValueError('直播口语合成需要已配置音色；也可导入完成表演的旁白')
+    if args.system_voice and (args.config or args.instruct):
+        raise ValueError("系统音色与模型配置、表演指令不能同时使用")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if args.system_voice:
+        with TemporaryDirectory(dir=output.parent) as directory:
+            src, wav = Path(directory)/"take.aiff", Path(directory)/"take.wav"
+            run("say", "-v", args.system_voice, "-f", args.text.resolve(), "-o", src)
+            run(*FFMPEG, "-i", src, "-ar", str(SAMPLE_RATE), "-ac", "1", wav)
+            length = audio_samples(wav)
+            os.link(wav, output)
+        return {"output": str(output), "voice": args.system_voice, "seconds": length/SAMPLE_RATE}
+    helper = Path(__file__).resolve().parents[2]/"wtt-code-video-studio/scripts/voice.py"
+    if not helper.is_file():
+        raise ValueError("未找到同级 Code Video 配音工具；可导入录音或显式指定 --system-voice")
+    opts = ["--config", args.config.resolve()] if args.config else []
+    info = json.loads(run(sys.executable, helper, "doctor", "--project", Path.cwd(), *opts))
+    if not info.get("config"):
+        raise ValueError("；".join(info["issues"]))
+    config = Path(info["config"])
+    interpreter = config.parent/".venv/bin/python"
+    options = []
+    if args.voice_id:
+        options.extend(("--voice", args.voice_id))
+    if args.narration_style == 'live-spoken':
+        options.extend(('--narration-style', args.narration_style))
+    if args.instruct:
+        options.extend(("--instruct", args.instruct))
+    # Some ML runtimes log progress on stdout alongside the backend report.
+    run(interpreter if interpreter.is_file() else sys.executable, helper,
+        "synthesize", "--config", config, "--text-file", args.text.resolve(),
+        "--out", output, *options)
+    return {"output": str(output), "voice": args.voice_id or info.get("defaultVoice"),
+            "seconds": audio_samples(output)/SAMPLE_RATE}
 
 
 def main():
@@ -276,10 +411,28 @@ def main():
     export = sub.add_parser("render", help="按 JSON 剪接单生成并核验 MP4")
     export.add_argument("plan", type=Path)
     export.add_argument("output", type=Path)
+    speech = sub.add_parser("voice", help="从台词生成 WAV，沿用已配置音色或指定系统音色")
+    speech.add_argument("text", type=Path)
+    speech.add_argument("output", type=Path)
+    voices = speech.add_mutually_exclusive_group()
+    voices.add_argument("--system-voice", help="明确使用 macOS 系统音色")
+    voices.add_argument("--voice-id", help="Code Video 配置中的角色音色")
+    speech.add_argument("--narration-style", choices=("standard", "live-spoken"), default="standard",
+                        help="选择旁白风格。live-spoken 使用已口语化的台词")
+    speech.add_argument("--config", type=Path, help="Code Video 音色配置")
+    speech.add_argument("--instruct", help="CustomVoice 的逐句表演指令")
+    music = sub.add_parser("music", help="从定时音符表制作原创拨弦乐句 WAV")
+    music.add_argument("score", type=Path)
+    music.add_argument("output", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "inspect":
             report = inspect(args.input.resolve(), args.sheets)
+        elif args.command == "voice":
+            report = make_voice(args)
+        elif args.command == "music":
+            from score import write_music
+            report = write_music(args.score, args.output)
         else:
             report = render(args.plan.resolve(), args.output.absolute())
     except (ValueError, OSError) as error:

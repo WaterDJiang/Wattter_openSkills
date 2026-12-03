@@ -51,7 +51,13 @@ course-handoff/
 
 内容下游不得在未获授权时重排、增删页面或扩展知识范围。完整逐字稿只通过 `speaker_notes_ref` 延迟读取，不复制到设计交接文件。
 
-当 `outline.locked=true` 时，`slide_text` 的所有可见叶文本也是锁定内容。模板槽位不足时必须调整页面适配模式或布局，不得删字、合并观点或用近似文案替代。
+## 上屏文字与制作权限
+
+机器包以基线页的 `slide_text`、已交接插页的 `ins_content` 为上屏原文。仅有可读分镜时使用各页标出的屏幕正文（如 `key_content`）和上屏来源说明。交付给 Builder 后，这个边界同样覆盖草稿和 `outline.locked=false` 的包。
+
+- 保留实际播放顺序、每页原句、数值、条件及揭晓时机。图形、字号、断行、留白和容器可调整。对比项、轴名、题面、页脚结论等教学文字逐一取自本页；备注、其他页、素材或画面说明不授权补字。
+- 普通模板遗留的英文栏目、图示标签、口号和题目答案都可能变成额外上屏文字；清空这些槽位或换布局。每页独立页尾页码和量规结构表头的支持范围见 [Step 6](steps/step6-executor.md#质量检查闸口强制)。
+- 模板容不下原文时换结构或重排同页空间。需要改措辞、挑选内容、拆并页或在屏幕与备注间移动内容时，记录页号和待改处，交分镜更新后按新来源制作。批注、恢复会话、精修及直接套用 PPTX 模板遵循同一边界。
 
 ## 活动页最小契约
 
@@ -119,11 +125,11 @@ v1.1 的结构检查至少要求非空 `visual_description`，或含有效 `topo
 ## 消费规则
 
 1. 先运行本 skill 自带的 `scripts/validate_course_handoff.py`。
-2. 协议未知或验证失败时明确报错；若同时有普通源文档，可回退独立流程，但不得猜字段。
+2. 协议未知或验证失败时保留错误、恢复有效分镜。只有用户另选普通材料独立编制时才切换入口。
 3. 只消费自己理解的标准字段。`content_form_hint`、`style_intent` 等提示字段允许忽略。
 4. 外部 skill 可以只生产内容契约，也可以只在合法内容契约上追加设计增量。
 5. 模板绑定是 builder 私有增量：`page_binding.json` v2 可输出逐页 `mirror / brand_shell / themed_rebuild`；schema v3 capability 同时输出角色级 `shell_requirements` 与 `native_editability`，核心内容锁在位图时不得进入 mirror。Builder 写入自己的 `spec_lock`，不得反向改写 v1 内容契约。
-6. Executor 完成后运行 `validate_content_fidelity.py`；无 handoff 项目自动跳过，锁定 handoff 缺项硬失败。
+6. Executor 完成后按 [Step 6](steps/step6-executor.md#质量检查闸口强制)核对 SVG，按 [Step 7](steps/step7-export.md#模板与内容导出硬闸口)核对实际原生 PPTX。有分镜时，改字、增删和未识别来源均须修复。
 
 ```bash
 python3 scripts/validate_course_handoff.py /path/to/course-handoff

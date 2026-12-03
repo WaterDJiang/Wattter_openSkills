@@ -89,7 +89,7 @@ project/
 
 ## 角色与逐句话轮
 
-保持code-animation/v1；新项目可在film.json增加cast，并在同一scene中使用utterances。具体配置和四话轮示例见[声音指南](voice.md#角色绑定与表演计划)，不把人物换材质或换说话人强制变成切镜。
+角色分配先按[发声人数与配音方式](voice.md#自然口语与配音方式)执行。具名独角和已确认的一人分饰都可把用户配置中的默认 voiceId 填入对应 cast 条目。保持code-animation/v1；新项目可在film.json增加cast，并在同一scene中使用utterances。具体配置和四话轮示例见[声音指南](voice.md#角色绑定与表演计划)，不把人物换材质或换说话人强制变成切镜。
 
 | 声明 | 含义与约束 |
 |---|---|
@@ -103,6 +103,8 @@ project/
 | externalVoiceVerified | 仅无旁车的外部WAV在核对台词后可显式设true；不能覆盖已有错误旁车 |
 
 使用utterances时不再同时写非空narration或scene.voice；两种输入并用报错，不猜优先级。第一版只按列表顺序说话，不支持重叠/抢话。未知角色、音色、speaker、字段或不支持的instruct明确失败，不静默忽略或改成默认旁白。
+
+分镜接手定稿时，以[剧本的话轮映射](story-writing.md#从剧本到代码分镜)填写原句和说话者。实际配音后用对应的 `voiceStartFrame + voiceFrames` 定「这句说完」的反应起点，句后停顿另计；落在句中的口令或动作要按实际试听定位。
 
 脚本通过speech.scene_utterances(film, scene)规范化语音任务。新话轮旁车用speechRequestSha256绑定id/speakerId/voiceId/text/performance；完整TTS配置指纹另含模型、参考素材与生成参数。路径和句后停顿不改变原WAV请求，但改变停顿必须重编时间轴；改声音或表演不能只凭同名文件、相同文字复用。旧单旁白继续兼容原text/audioSha256旁车；导出不要求读取私人模型/录音配置。
 
@@ -166,6 +168,8 @@ window.__ready = true; // 所有资产、字体、首帧就绪后
 `#stage` 为唯一输出区域，像素尺寸等于 timeline 配置。适配 DOM 或 WebGL 时可替换 canvas；必须保证同帧绘制不依赖前一帧。渲染器逐帧 await，输出 PNG 流给 FFmpeg，使用背压控制，不把所有帧读到内存。
 
 脚本记录每个被加载的本地资源哈希。网络资源不能被这套本地指纹完整锁定，因此生产前本地化。跨平台字体/GPU 差异需重新视觉检查，不承诺跨机器逐字节一致。
+
+三维片接入当前起步工程时，复用[三维场景的逐帧合成和输出检查](three-shot-direction.md#给制作的交接)。
 
 ## 验证和故障
 

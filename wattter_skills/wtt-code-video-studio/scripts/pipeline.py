@@ -174,7 +174,7 @@ def speech_duration(root, job, lock, rate):
         if record.get('text') != job['text'] or record.get('audioSha256') != digest(path):
             raise ValueError(f'{job["id"]} 配音缓存与台词/音频不符；重新生成或重新登记外部音频')
         fingerprint = record.get('speechRequestSha256')
-        if not job['legacy'] or fingerprint is not None:
+        if not job['legacy'] or job.get('narrationStyle') or fingerprint is not None:
             if fingerprint != speech.request_fingerprint(job):
                 raise ValueError(f'{job["id"]} 配音缓存的角色/音色/表演请求已过期；重新生成声音')
         elif job['voiceId'] is not None and record.get('voiceId') != job['voiceId']:
@@ -347,7 +347,10 @@ def default_tts(root, system_voice=None, rate=None, voice_config=None, voice_id=
     asset_review.guard_if_locked(root)
     film = config(root) if (root / 'film.json').is_file() else None
     dialogue = film is not None and speech.has_utterances(film)
+    live = film is not None and film.get('narrationStyle') == 'live-spoken'
     if system_voice is not None:
+        if live:
+            raise ValueError('直播口语合成需要已配置音色；也可导入完成表演的旁白')
         if dialogue:
             raise ValueError('系统say不支持逐角色对白；配置本地角色音色后合成')
         if voice_config is not None or voice_id is not None:
@@ -356,6 +359,8 @@ def default_tts(root, system_voice=None, rate=None, voice_config=None, voice_id=
     import voice as voice_tools
     chosen = voice_tools.discover_config(root, voice_config)
     if chosen is None:
+        if live:
+            raise ValueError('直播口语合成需要已配置音色；也可导入完成表演的旁白')
         if dialogue or (film and film.get('cast')):
             raise ValueError('多角色/指定cast需要声音配置；不降为系统单音色')
         if voice_id is not None:
@@ -641,7 +646,7 @@ def init(root):
     shutil.copytree(base / 'assets/starter', root, dirs_exist_ok=True)
     target = root / 'tools'
     target.mkdir()
-    for name in ('pipeline.py', 'render.cjs', 'voice.py', 'speech.py', 'asset_review.py', 'footage.py', 'preview_review.py', 'audio_revision.py'):
+    for name in ('pipeline.py', 'render.cjs', 'voice.py', 'speech.py', 'live_spoken.py', 'asset_review.py', 'footage.py', 'preview_review.py', 'audio_revision.py'):
         shutil.copy2(base / 'scripts' / name, target / name)
     (root / 'config').mkdir()
     for name in ('model-catalog.json', 'voice.example.json'):

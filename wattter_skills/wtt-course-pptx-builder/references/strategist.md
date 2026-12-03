@@ -89,7 +89,7 @@ Recommend format based on scenario (see [`canvas-formats.md`](canvas-formats.md)
 
 ### b. Page Count Confirmation
 
-Provide specific page count recommendation based on source document content volume.
+For a supplied storyboard, inherit its playback pages. For source documents without page assignments, recommend a page count based on the material.
 
 ### c. Key Information Confirmation
 
@@ -108,7 +108,8 @@ Two independent layers, each locks one catalog item. Output: `d. Mode: <mode> + 
 The deck's **narrative + persuasion skeleton** — how the argument is organized and advanced. Lock **one** of `pyramid` / `narrative` / `instructional` / `showcase` / `briefing` (closed set; full catalog in the index).
 
 **Source**:
-- User supplied their own outline / structure → it is authoritative. Transcribe it into `§IX` as given (page order + titles preserved); still lock a mode, but for register / voice and page-internal treatment, **not** to reshape — never reorder the user's pages or rewrite their given titles. Note in `design_spec.md` that the structure is user-authored. `briefing` imposes the least if no particular "讲法" is intended.
+- Handed-over storyboard → use its exact on-screen text and page order. Mode guides visual treatment only.
+- User supplied an outline without a storyboard → it is authoritative. Transcribe it into `§IX` as given (page order + titles preserved); still lock a mode, but for register / voice and page-internal treatment, **not** to reshape — never reorder the user's pages or rewrite their given titles. Note in `design_spec.md` that the structure is user-authored. `briefing` imposes the least if no particular "讲法" is intended.
 - A bespoke direction the five don't give — a nameable cadence (dialectic 正反合, myth-vs-reality, countdown, Socratic), a multi-act fusion of modes, or the user's own feel (confrontational here, detached there). Either the user asks, **or you recommend it** when a fusion / bespoke direction genuinely serves the deck better than a single preset (a recommendation the user confirms, like every lock). The *kind* doesn't matter → `mode: custom` + a `mode_behavior:` paragraph that **crystallizes the intent** (act sequence or posture shifts, title voice, page rhythm, register) concretely enough for the Executor to follow per page; it reads only `spec_lock.md`, never the chat. One deck locks **one** value — a fusion is one `custom` describing the acts, never several modes. Avoid only the *dodge*: don't default to `custom` when a preset genuinely fits, and prefer a dominant mode + page-level variation when one mode leads.
 - No user structure or cadence → recommend by the index's auto-selection table (content / audience signal → mode) plus the deck's stated purpose; the mode does the structural lifting. Present as a recommendation; the user may override.
 
@@ -714,7 +715,7 @@ The most common Strategist failure mode is missing the structural half — treat
 - File naming: Recommended to match SVG names (`01_cover.svg` → `notes/01_cover.md`), also compatible with `notes/slide01.md`
 - Fill in the Design Spec: total presentation duration, notes style (formal / conversational / interactive), presentation purpose (inform / persuade / inspire / instruct / report)
 - Split note files must NOT contain `#` heading lines (`notes/total.md` master document MUST use `#` heading lines)
-- **Operational / CTA copy lives here, not on slides**: when the deck needs marketing conversion (扫码进营销群 / 关注公众号 / 报名咨询 / 转发有礼 etc.), write it into the speaker notes at the right timestamp for the instructor to say aloud — never into `§IX` page content (which becomes slide `<text>`). Necessary learning actions and working material links stay on the appropriate page; imperative wording alone is not marketing. See SKILL.md Rule 10 + executor-base §3.4. When drafting `§IX` page outlines, if a page's purpose is operational (引流/转化), mark it explicitly in `spec_lock.md` (e.g. `P40: conversion`) so the Executor and checker treat it as the declared exception.
+- **When authoring a deck from ordinary source material**: when the deck needs marketing conversion (扫码进营销群 / 关注公众号 / 报名咨询 / 转发有礼 etc.), write it into the speaker notes at the right timestamp for the instructor to say aloud — never into `§IX` page content (which becomes slide `<text>`). Necessary learning actions and working material links stay on the appropriate page; imperative wording alone is not marketing. See SKILL.md Rule 10 + executor-base §3.4. When drafting `§IX` page outlines, if a page's purpose is operational (引流/转化), mark it explicitly in `spec_lock.md` (e.g. `P40: conversion`) so the Executor and checker treat it as the declared exception.
 
 ---
 
@@ -797,11 +798,13 @@ Templates are starting points. The Strategist may adjust based on content and au
 
 ### 6.1 Content Planning Strategy
 
-Content-outline and speaker-notes strategy follow the deck's locked **mode** — see [`modes/_index.md`](./modes/_index.md) and the locked mode's file. The guidance below applies within any mode:
+For a supplied storyboard (including Markdown or a draft), index its original page IDs, source fields and visual decisions in §IX. Use only corresponding storyboard wording for visible text. Changes to wording, content selection or page assignment go back to the storyboard.
+
+When authoring a deck from ordinary sources, content-outline and speaker-notes strategy follow the deck's locked **mode** — see [`modes/_index.md`](./modes/_index.md) and the locked mode's file. The guidance below applies within any mode:
 
 **Per-block expression**: phrase each §IX content block in the mode that fits it — prose, bullet, keyword, or any phrasing the content calls for — not a default bullet. Take the cue from the source's texture: a narrative source (article / transcript / talk) leans prose — resist compressing its argument pages into fragments; a data sheet leans bullet/keyword. Write the real sentence into §IX itself, not a skeleton point to expand later. One page mixes modes; let layout pull each (narrative → prose, structural/chart → bullets/keywords).
 
-> Note: §IX is the only content copy the Executor re-reads after context compression — what you write there is what survives.
+> After context compression, reload the current storyboard page when supplied. For independently authored presentations, reload §IX.
 
 ### 6.2 Outline Output Specification (Must include 11 chapters)
 

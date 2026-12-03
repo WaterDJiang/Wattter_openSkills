@@ -17,7 +17,7 @@ description: >
 
 **核心流水线**: `源文档 → 创建项目 → [模板] → 策略师(规范 + 公式渲染 + HTML 背景渲染) → [图像获取] → 逐页生成 SVG → 质量检查 → 后期处理 → 导出`
 
-**课程制作入口**：详尽讲师大纲先形成教学分镜和简短讲师提示，PPT 样章稳定后再按固定页扩写逐字稿；已有合法页表直接继承，不要求先写长稿。已有逐页画面说明时按[构图兑现](references/composition-realization.md)落实焦点、正文落位与关系，并检查实际渲染。独立处理大纲时按 [教学分镜扩展](references/teaching-contract.md) 锁原要求、示范、题面/揭晓与材料；只给普通内容源仍可按本流程制作。`spec_lock` 是视觉权威，不覆盖原大纲教学要求及锁定页表内容。
+**课程制作入口**：收到逐页分镜后只做视觉。按[分镜交接规则](references/course-handoff-protocol.md#上屏文字与制作权限)继承每页原文、所选内容与揭晓时机，适用于机器包、可读 Markdown 和草稿。按[构图兑现](references/composition-realization.md)调整版式并复核实际渲染。只有大纲或普通材料时可独立编制演示；详尽讲师大纲先按[教学分镜扩展](references/teaching-contract.md)形成分镜和提示，完整逐字稿可在样章稳定后按固定页扩写。
 
 > [!CAUTION]
 > ## 🚨 全局执行纪律（强制要求）
@@ -33,7 +33,7 @@ description: >
 > 7. **只允许逐页顺序生成（SEQUENTIAL PAGE GENERATION ONLY）** — 在 Executor Step 6 中，确认全局设计上下文后，SVG 页面必须以一次性连续过程逐页生成。禁止批量生成（例如一次 5 页）。**大规模并行模式下**：每段会话内部仍逐页顺序生成（段内不批量）；跨段并行由 worktree 隔离与段 disjoint 页集保证安全
 > 8. **逐页读取执行锁** — 每张 SVG 前运行 `python3 ${SKILL_DIR}/scripts/extract_locked_values.py <project> --page <page_id>`，读取共用视觉值及本页锁定条目。首页、缺所需字段或检测到漂移时检查 `spec_lock.md` 对应内容，修改锁后重建缓存。
 > 9. **SVG 必须手写，禁止脚本生成（SVG MUST BE HAND-WRITTEN, NOT SCRIPT-GENERATED）** — 每张 SVG 页面都由主代理直接逐页手写（参见规则 6 和 7）。禁止编写或运行 Python / Node / shell 脚本批量产出 SVG 文件——包括循环生成页面、数据模板化、或通过生成器发出——即便以"省 token"、"快速草稿"或"用户赶时间"为借口。脚本生成路径曾在特性分支上试过并被放弃：跨页视觉一致性依赖于带完整上游上下文的逐页手写，生成器脚本无法复现。**大规模并行模式下**：每张 SVG 仍由段会话（主代理级，非脚本）逐页手写——`design_system.md` 的骨架片段是"供复制粘贴的冻结片段"，不是"脚本模板"；段 agent 粘贴片段后仍逐页手写内容。脚本批量产出的禁令在两种模式下都不变
-> 10. **页面禁止营销转化引导（NO MARKETING CTA ON SLIDES）** — 扫码进营销群、关注账号、转发有礼、报名咨询等推广文案移至讲者备注。教学任务所需的打开练习材料、复制示范链接、点击软件控件、提交作业、同伴分享必须保留在页面或随课材料；不能因为它们是祈使句就删除。`svg_quality_checker.py` check #12 仅报告疑似关键词，Executor 按教学目的复核：必要操作和主题讨论保留，营销转化移出页面。用户明确指定的转化页须在 `spec_lock.md` 声明。
+> 10. **营销文案与教学动作** — 自行编制演示时，营销转化文案归讲者备注；用户指定的转化页在视觉锁声明。练习入口、软件操作和同伴分享保留在需要处。收到分镜时，check #12 的疑似文案仅供报告，任何移出页面的决定交回分镜。
 > 11. **CHART 只借结构、不借皮肤（CHART STRUCTURE ONLY）** — `templates/charts/*.svg` 只提供图表 / 信息图的几何结构、标签与图例位置、关系表达和系列编码。只要前面已经选定品牌、layouts、deck 或用户模板，chart 的原始 `fill` / `stroke` / `stop-color` / 字体 / 渐变 / 阴影全部视为占位值；Executor 必须用 `spec_lock.colors`、`spec_lock.typography` 与 `spec_lock.visual_style` 重新着色和重构效果。禁止把 chart 默认配色带入成品。
 
 > [!IMPORTANT]
@@ -71,7 +71,7 @@ description: >
 | `${SKILL_DIR}/scripts/validate_chart_mappings.py` | 校验 chart 全目录读取、逐页选型、SVG 映射、内容形态↔模板维度冲突、模板主题重着色契约 |
 | `${SKILL_DIR}/scripts/validate_mirror_fidelity.py` | 逐页 mirror 保真硬闸口：仅允许修改文字内容，非文字结构、几何与图片身份发生变化即失败 |
 | `${SKILL_DIR}/scripts/validate_template_usage.py` | `brand_shell` 角色级资产复用与背景 full-bleed 硬闸口 |
-| `${SKILL_DIR}/scripts/validate_content_fidelity.py` | Handoff 可见文本保真硬闸口：锁定大纲不得缺项 |
+| `${SKILL_DIR}/scripts/validate_content_fidelity.py` | 对照机器或可读分镜，逐页查 SVG 及原生 PPTX 的新增、缺失或变更 |
 | `${SKILL_DIR}/scripts/validate_asset_usage.py` | 校验 Deck/Free Route 隔离与 `page_assets` 实际来源标记 |
 | `${SKILL_DIR}/scripts/match_content_forms.py` | 内容形态→模板查表匹配（`resolve` 列候选；chart 全局 / 页面变体 `--package` 包内）；词表 `templates/charts/content_forms.json` |
 | `${SKILL_DIR}/scripts/validate_course_handoff.py` | 校验标准内容契约与可选设计增量，阻止页数、页序和 outline hash 漂移 |
@@ -143,7 +143,7 @@ description: >
 
 ⛔ **BLOCKING（仅当歧义时）**：显式 Deck 名称/路径 → 隔离的 Deck Route；附 `.pptx` → 用户模板流程；其余（含无模板信号/"都行"）→ Free Route。Free Route 不读取 Deck 索引，可在 `layout-led` / `html-led` / `full-free` 中按需选择。只有“想用模板但对象不明确”时追问。
 
-**做什么**：先检测 `course_contract.json`；存在则按 `references/course-handoff-protocol.md` 校验并保留为内容真源。随后 1a 选三条流程之一；1b 把其他非 Markdown 源转成 Markdown。普通源材料仍可独立运行。
+**做什么**：先识别机器交接包或已交付的可读分镜，按[来源识别](references/steps/step1-source.md#1-0-标准交接检测)定位每页正文。随后 1a 选三条流程之一；1b 把其他非 Markdown 源转成 Markdown。普通源材料仍可独立运行。
 
 ```
 Read references/steps/step1-source.md
@@ -194,7 +194,7 @@ Read references/steps/step3-template.md
 
 内部核对画布、页数、关键信息、风格、配色、图标、字体和用图。优先继承当前授权、已确认的交接和所选模板规范。⛔ **BLOCKING（仅差量）**：只有会改变成品且现有授权无法解决的选择才合并询问。用户委托设计取舍时记录采用值和来源后继续。
 
-**做什么**：如有 handoff，在 Step 3 确定模板后先运行 `bind_course_handoff.py` 产出 `page_binding.json` 提案；Strategist 复核提案与差量确认，再产出 `design_spec.md` + `spec_lock.md` + `locked_values.json` + `chart_selection.json`。`page_binding.json` 不是新权威，`spec_lock.md` 仍唯一权威。
+**做什么**：如有 handoff，在 Step 3 确定模板后先运行 `bind_course_handoff.py` 产出 `page_binding.json` 提案；Strategist 复核提案与差量确认，再产出 `design_spec.md` + `spec_lock.md` + `locked_values.json` + `chart_selection.json`。分镜决定页面内容，`spec_lock.md` 决定视觉参数。
 
 ```
 Read references/steps/step4-strategist.md
@@ -298,7 +298,7 @@ Read references/steps/step6-executor.md
 Read references/steps/step7-export.md
 ```
 
-**✅ 检查点 —— PPTX 已导出到 `exports/<project>_<timestamp>.pptx`，同目录 editability 报告 `ok=true`。课程还须按[逐页结构与成品闸口](references/page-realization.md)通过原生字段/结构/备注与实际Office渲染复核，才能报告交付通过。**
+**✅ 检查点 —— PPTX 已导出到 `exports/<project>_<timestamp>.pptx`，同目录 editability 报告 `ok=true`。收到分镜的项目还须将原生 PPTX 上屏文字与原分镜逐页核对（Step 7）；课程按[逐页结构与成品闸口](references/page-realization.md)通过原生字段/结构/备注与实际Office渲染复核，才能报告交付通过。**
 
 ---
 

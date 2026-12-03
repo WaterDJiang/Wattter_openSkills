@@ -368,6 +368,8 @@ def jobs_for(args):
         film = pipeline.config(root)
         if getattr(args, 'instruct', ''):
             raise ValueError('项目表演指令放 utterance.performance.instruct，不用全局 --instruct')
+        if getattr(args, 'narration_style', None):
+            raise ValueError('工程的旁白风格写入 film.json 的 narrationStyle')
         jobs = []
         for scene in film['scenes']:
             for job in speech.scene_utterances(film, scene):
@@ -380,6 +382,8 @@ def jobs_for(args):
                      voice=str(args.out), out=args.out.resolve(), projectRoot=None,
                      performance=speech.performance({'instruct': getattr(args, 'instruct', '')}),
                      pauseAfterSeconds=0, externalVoiceVerified=False, legacy=True)]
+    if not args.project and getattr(args, 'narration_style', None) == 'live-spoken':
+        jobs[0]['narrationStyle'] = 'live-spoken'
     if not jobs or any(not job['text'] for job in jobs):
         raise ValueError('待合成文字不能为空')
     paths = [job['out'] for job in jobs]
@@ -407,6 +411,8 @@ def prepare_job(c, job, verified):
                'referenceTextSha256': verified['referenceTextSha256'],
                'language': c['language'], 'generation': settings,
                'performance': perf, 'postprocess': 'attenuate-only-peak-ceiling-minus3dbfs/v1'}
+    if job.get('narrationStyle') == 'live-spoken':
+        request.update(narrationStyle='live-spoken', postprocess='live-spoken-praat-atempo-peak/v1')
     encoded = json.dumps(request, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
     return request, hashlib.sha256(encoded).hexdigest()
 
@@ -502,6 +508,9 @@ def synthesize(c, jobs):
                 audio = np.concatenate(chunks)
                 if not len(audio) or not np.isfinite(audio).all() or np.max(np.abs(audio)) < 1e-5:
                     raise ValueError('输出为空、非有限值或静音，不交付')
+                if request.get('narrationStyle') == 'live-spoken':
+                    from live_spoken import render
+                    audio = render(audio, sample_rate, job['text'])
                 gain = min(1., 10 ** (-3 / 20) / float(np.max(np.abs(audio))))
                 out = job['out']; out.parent.mkdir(parents=True, exist_ok=True)
                 # Exclusive creation also protects against another job appearing during inference.
@@ -559,6 +568,8 @@ def main():
             group.add_argument('--text-file', type=Path)
             group.add_argument('--project', type=Path)
             p.add_argument('--out', type=Path)
+            p.add_argument('--narration-style', choices=['standard', 'live-spoken'],
+                           help='单段旁白风格。live-spoken 使用已口语化的台词')
             p.add_argument('--instruct', default='', help='单句CustomVoice表演指令；项目按utterance.performance读取')
     args = parser.parse_args()
     if args.command == 'catalog':

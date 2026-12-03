@@ -73,7 +73,7 @@ Rules:
 3. **同页降级（SAME-PAGE DEGRADATION）**: 已选定用途与结构适合的本地页因 mirror 容量条件不足而降级时，优先保留同一 canonical reference 的可验证品牌壳，按已有资产契约切到 `brand_shell`；无法满足必需资产角色则用 `themed_rebuild`。用途或槽位不合的页只能作为同 Deck 视觉参考，不能靠降级冒充精确匹配。保留特征与重建原因记录在课程逐页结构计划，详见 [Step 4](steps/step4-strategist.md#逐页模板落实deck-route)。
 4. `brand_shell` reads both `page_shell_assets P<NN>` and `page_shell_requirements P<NN>`. Every required role must be represented by an exact locked filename. A required `background` asset must be full-bleed; when `forbid_unlocked_full_bleed=true`, generic HTML/AI backgrounds outside the lock are forbidden. If the package cannot supply every required role, use `themed_rebuild`.
 5. **全局 Chart 借结构**: 无精确匹配的包内页时，执行 Step 4 的 Chart 闸口，采用已锁定的合格 `charts/` 结构并继承同 Deck 视觉语言；可与契约允许的同 Deck 壳组合。模式按实际保留程度与资产契约填写，不冒称 mirror。Deck Route 禁止借用其他 Deck、Layout 或 HTML Background；Executor 不自行重新选型。
-6. `slide_text` is immutable when the handoff contract locks the outline. Layout adapts to content; content does not adapt to layout. For page-level visual intent, read the original intent and the locked per-page plan alongside content, then follow [composition realization](composition-realization.md); template binding alone does not fulfill that intent.
+6. For a supplied storyboard, use only the current page’s visible source text, including on draft pages and Markdown input. Read the original visual intent and the per-page plan for [composition](composition-realization.md).
 7. Mirror SVGs do not use `{{}}` substitution. Copy the selected source page and replace only visible text nodes.
 8. Output names always follow the project sequence (`<NN>_<page_name>.svg`); the template reference is never the output page number.
 
@@ -115,11 +115,11 @@ The cache keeps shared design values and full page tables on disk. The page quer
 
 **Before each SVG**, run `python3 ${SKILL_DIR}/scripts/extract_locked_values.py <project> --page <page_id>`. If context was compacted, reload the current page brief. Consult the full lock on the first page, when a value is missing, or when validation reports drift.
 
-**Per-block expression**: render each `design_spec.md §IX Content` block in its written texture — a full-sentence block as wrapped prose, a fragment/label block as bullets/keywords. **Never split a full-sentence block into a bullet list** — splitting loses the information that the block was continuous reasoning, not a set of parallel points; not because a bullet lays out easier, and not because an inherited template slot is shaped as a list. If a block carries no clear texture, infer the mode from its wording and the page layout.
+**Per-block expression**: render each original storyboard text block (or the `design_spec.md §IX Content` block for independently authored slides) in its written texture — a full-sentence block as wrapped prose, a fragment/label block as bullets/keywords. **Never split a full-sentence block into a bullet list** — splitting loses the information that the block was continuous reasoning, not a set of parallel points; not because a bullet lays out easier, and not because an inherited template slot is shaped as a list. If a block carries no clear texture, infer the mode from its wording and the page layout.
 
 - **Prose render recipe**: one `<text>` per paragraph; wrap lines with sibling `<tspan>` that reset `x` to the block's left edge and advance `dy` by the font size × a line-height factor. **Default — line-height by density (may override per content fit)**: ~1.4–1.5× for dense / small-body blocks (CLReq comfortable minimum), 1.6–2.0× for large-type, sparse, or `breathing` blocks. Fit about width ÷ font-size CJK glyphs per line (Latin fits roughly twice that); the last line runs short. Use the body ramp size, not a new one.
 - **Template precedence**: when an inherited template slot is a bullet list but the §IX block is prose, the prose wins — widen or reflow the container to hold the paragraph, or drop that card; do not pour the sentence back into the list slot.
-- **Mode precedence**: the locked mode shapes voice / register, not §IX's authored titles or page order. When a `§IX` title is a user-authored topic label, keep it — do not upgrade it to an assertion just because the mode (e.g. `pyramid`) favors them; mode title-tendencies apply only to AI-drafted titles.
+- **Mode precedence**: For storyboard pages, the locked mode applies only to visual presentation. For independently authored slides, it can guide voice and register. When a `§IX` title is a user-authored topic label, keep it — do not upgrade it to an assertion just because the mode (e.g. `pyramid`) favors them; mode title-tendencies apply only to AI-drafted titles.
 
 > Note: block-level phrasing, applied *within* the page's `page_rhythm` density (below), not against it.
 
@@ -226,7 +226,7 @@ Q=$(python3 ${SKILL_DIR}/scripts/generation_state.py next-pending <project_path>
 | `next-pending` outputs `(none pending)` | All pages terminal (`done` or `needs-manual`) | Skip ahead to the §6 quality-check gate |
 | `next-pending` outputs a page that the conversation has already covered | The previous turn crashed mid-write or the LLM context was compacted and lost the in-flight page | `read_file generation_state.json` to confirm; if `generating` and SVG missing, reset to `pending` (`mark-page ... pending`) and continue |
 | Two pages appear `done` but `filename` doesn't match `design_spec.md §IX` title | Wrong `<name>` chosen | Rename the older SVG via `git mv` (if available) OR document a `note` entry before regenerating, so the trail stays auditable |
-| A page stays `failed` after 3 retries | Out of repair budget | `mark-page ... needs-manual`. Do NOT block the deck on this page. |
+| A page stays `failed` after 3 retries | Out of repair budget | `mark-page ... needs-manual`. Continue other pages. With a supplied storyboard, hold final export until the missing page passes content fidelity. |
 
 **`note` checkpoints (≤ 30s to write, big readability payoff over 60-page runs)**:
 
@@ -247,11 +247,11 @@ Use `note` at every 10-page boundary (and at every 5-page boundary once total �
 - **Template structure**: if templates exist, inherit the visual framework
 - **Main-agent ownership**: SVG generation must run in the main agent (not sub-agents) — pages share upstream context for cross-page visual continuity
 - **Generation rhythm**: lock global design context first, then generate pages sequentially in one continuous context. No batched groups (e.g., 5 at a time).
-- **No operational / CTA copy on slides**: pages teach, they do not sell. Slide `<text>` must not carry marketing conversion instructions. Necessary learning actions, material links, software controls and peer feedback stay visible when learners need them. See §3.4 for the full ban list and where such guidance belongs instead.
+- **Marketing copy**: follow §3.4 when authoring slides from source materials. With a supplied storyboard, flag concerns to its author and preserve the page copy.
 - **Phased batch generation** (recommended):
   1. **Visual Construction Phase**: generate all SVG pages sequentially for visual consistency. Use layout judgment for chart marks during the draft. **MUST embed plot-area markers** per §3.1 below on every chart page — coordinate calibration is a post-generation step (see [`workflows/verify-charts.md`](../workflows/verify-charts.md)) that depends on these markers.
   2. **Quality Check Gate**: run `python3 scripts/svg_quality_checker.py <project_path>` on `svg_output/`. Any `error` (banned features, viewBox mismatch, spec_lock drift, non-PPT-safe font, etc.) MUST be fixed on the offending page before proceeding — regenerate and re-check. Address `warning`s when straightforward. Do NOT defer to after `finalize_svg.py` — finalize rewrites SVG and masks some violations.
-  3. **Logic Construction Phase**: after SVGs pass the quality check, batch-generate speaker notes for narrative continuity.
+  3. **Logic Construction Phase**: after SVG checks, import supplied speaker notes when available. Generate notes for independently authored presentations.
 
 ### 3.1 Chart Plot-Area Marker (MANDATORY on every chart page)
 
@@ -308,10 +308,10 @@ The §6/§7 single-agent rules in SKILL.md (no sub-agents, sequential, hand-writ
    - `design_system.md` — the "how to combine" contract (skeleton fragments, motifs, spacing tokens, layout shells, anchor references)
    - every anchor SVG listed in `design_system.md §V` — the gold-standard pages to align to
    - `spec_lock.md` — values contract (colors / fonts / icons / images / page_rhythm / page_layouts / page_charts)
-   - `design_spec.md §IX` slice for this segment's `P<NN>` range (the content briefs)
+   - Original storyboard pages for this segment (or the §IX content briefs when independently authored)
    - every template SVG referenced by `spec_lock.page_layouts` / `page_charts` for this segment's pages (same as §1.0, scoped to the segment)
 2. **Before each page**: use the page query in §2.1.
-3. **Generate the page**: inherit the matching layout shell from `design_system.md §IV`, paste skeleton fragments (§II) verbatim, fill content from the `§IX` slice, apply values from `spec_lock.md`. Align visual character to the anchor SVG of the same page type.
+3. **Generate the page**: inherit the matching layout shell from `design_system.md §IV`, paste skeleton fragments (§II) verbatim, fill from the original storyboard page, or §IX when independently authored, apply values from `spec_lock.md`. Align visual character to the anchor SVG of the same page type.
 4. **After each page**: write the SVG to the **main project's** `svg_output/<NN>_<name>.svg` (not the worktree), then update `generation_state.json` via `python3 scripts/generation_state.py mark-page <project> P<NN> done --segment <seg_id>`.
 
 **Segment disjointness**: a segment agent may only write pages listed in its own segment's `pages` array. `generation_state.py` enforces ownership — attempting to mark a page owned by another segment fails.
@@ -333,7 +333,7 @@ Any `error` from the quality checker, or a page flagged by the consistency check
 >
 > **Applies ONLY to HTML-background structural pages** (those with a `cover` / `ending` / `chapter` entry in `html_backgrounds`). AI-background structural pages (`ai` path, no `html_backgrounds` entry) have no text-slots — text is placed per `hero_page`.
 
-**Hard rule**: on `cover` / `ending` / `chapter` pages, every text-slot declared in the manifest's `text_slots` MUST have a corresponding `<text>` element whose glyphs fall inside the slot rectangle. The Executor does NOT invent slot coordinates — they come exclusively from the manifest.
+**Hard rule**: on `cover` / `ending` / `chapter` pages, every text-slot used by an original storyboard field (or required by an independently authored page) must have a corresponding `<text>` element whose glyphs fall inside the slot rectangle. The Executor does NOT invent slot coordinates — they come exclusively from the manifest.
 
 **Slot placement**:
 
@@ -372,7 +372,7 @@ Examples: `01_封面.svg` / `02_目录.svg` / `03_核心优势.svg`; `01_cover.s
 
 ### 3.4 No operational / marketing copy on slides (content discipline)
 
-Slides teach; they do not sell or convert. Per SKILL.md global discipline Rule 10, the visible `<text>` of every slide MUST NOT carry marketing conversion instructions. Required teaching operations are allowed and must not be removed. This is a content-level ban, enforced by `svg_quality_checker.py` check #12 (`_check_operational_copy`), which scans visible text (template `{{...}}` placeholders excluded) for instructional phrasing.
+With a supplied storyboard, keep its visible text in place. Refer proposed changes to its author. The following drafting guidance applies when independently authoring from ordinary materials. Per SKILL.md global discipline Rule 10, the visible `<text>` of every slide MUST NOT carry marketing conversion instructions. Required teaching operations are allowed and must not be removed. This is a content-level ban, enforced by `svg_quality_checker.py` check #12 (`_check_operational_copy`), which scans visible text (template `{{...}}` placeholders excluded) for instructional phrasing.
 
 **Potential marketing phrases to review** (the checker's 8 warning groups; teaching context decides):
 
@@ -396,7 +396,7 @@ Slides teach; they do not sell or convert. Per SKILL.md global discipline Rule 1
 
 **Marketing exception**: a page may carry conversion copy only when the user has explicitly declared it a 转化/引流 page in `spec_lock.md` (e.g. `P40: conversion`). Undeclared pages get no exception.
 
-When filling a placeholder like `{{TAGLINE}}` / `{{CALL_TO_ACTION}}` / `{{CONTACT}}` on an ending or closing page, write a **closing thought or course summary**, not a promo CTA. Example: `{{TAGLINE}}` → "把今天的练习，变成下周的工作习惯" ✓, not "扫码进群领模板" ✗.
+For an independently authored deck, when filling a placeholder like `{{TAGLINE}}` / `{{CALL_TO_ACTION}}` / `{{CONTACT}}` on an ending or closing page, write a **closing thought or course summary**, not a promo CTA. Example: `{{TAGLINE}}` → "把今天的练习，变成下周的工作习惯" ✓, not "扫码进群领模板" ✗.
 
 ---
 
@@ -515,7 +515,7 @@ Handle images by their status in the Design Spec's Image Resource List. Status e
 
 **Reference syntax**: see [`svg-image-embedding.md`](svg-image-embedding.md).
 
-**Placeholder**: Dashed border `<rect stroke-dasharray="8,4" .../>` + description text
+**Placeholder**: use a dashed border `<rect stroke-dasharray="8,4" .../>`. On a storyboard page, keep missing-asset diagnostics off screen unless that wording comes from the page.
 
 **`no-crop` images**: when a `spec_lock.md images` entry ends with ` | no-crop`, size the container to the image's native ratio (from `analyze_images.py` or file dims) and use `preserveAspectRatio="xMidYMid meet"`. Untagged entries are croppable — default to `slice`.
 
@@ -535,6 +535,8 @@ The credit text is **not** rendered by post-processing or export — it must be 
 Use `attribution_text` from the manifest entry as the **starting point**, then compress for the small-text constraint (drop URL, drop filename, keep "via Provider / License"). For CC0/PD images that landed in the `attribution-required` tier only because of upstream metadata quirks (rare), credits are still safe to render.
 
 `svg_quality_checker.py` treats missing CC BY / CC BY-SA inline attribution as an **error**. Fix the offending SVG before post-processing.
+
+For storyboard pages, choose assets whose attribution can be met within the supplied on-screen copy, or return the required credit to the storyboard author before using the asset.
 
 **The manifest is the single source of truth for credits.** Do not duplicate license info into speaker notes or any other artifact.
 

@@ -41,7 +41,7 @@ Defined in the Design Specification & Content Outline; each image carries an `Ac
 ```
 1. Strategist defines image needs → Add image resource list with Acquire Via + Status per row
 2. Background & Image Acquisition:
-   - HTML backgrounds → `html_render.py` renders HTML→PNG      → Rendered-HTML (see [html-background-styles/_index.md](../templates/html-background-styles/_index.md)); must complete before Step 6 Executor
+   - HTML backgrounds → `html_render.py` renders HTML→PNG      → Rendered-HTML (see [html-background-styles/_index.md](html-background-styles/_index.md)); must complete before Step 6 Executor
    - Pending + ai  → Image_Generator runs image_gen.py     → Generated
    - Pending + web → Image_Searcher runs image_search.py   → Sourced
    - formula / user / placeholder rows are skipped

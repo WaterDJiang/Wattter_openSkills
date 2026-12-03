@@ -35,7 +35,13 @@ python3 ${SKILL_DIR}/scripts/svg_quality_checker.py <project_path> --mirror-mode
 
 复核用于捕获 SVG 的结构、品牌资产或内容漂移。没有适用契约的 validator 会自动 `SKIP`；任何 error 都必须回到 Executor 修复，禁止继续导出。
 
-课程已声明 handoff 却返回 `SKIP` 时，先修复发现路径，不得跳过。正式课堂交付还运行 `validate_teaching_contract.py <bundle> --ready-for-class`，并按原大纲阅读实际教学证据；缺口未清的文件只可命名为 `_draft.pptx` 并附具体 gaps，不能报告“可直接上课”。仅回填已确认的讲师备注时，使用 `update_pptx_notes.py <source.pptx> <fixed_pages.json> --out <with-notes.pptx>`。保持原课件，核对逐页备注和原生页面。涉及教学约束或屏幕变更时回到分镜及制作链更新。不要因导出成功自动把 readiness 改为 ready。
+交接机器包或可读分镜时，`SKIP` 表示来源未识别，须恢复来源。可读分镜可重复传 `--storyboard <原稿.md>`。机器教学交接包的正式课堂交付还运行 `validate_teaching_contract.py <bundle> --ready-for-class`，并按原大纲阅读实际教学证据；缺口未清的文件只可命名为 `_draft.pptx` 并附具体 gaps，不能报告“可直接上课”。仅回填已确认的讲师备注时，使用 `update_pptx_notes.py <source.pptx> <fixed_pages.json> --out <with-notes.pptx>`。保持原课件，核对逐页备注和原生页面。涉及教学约束或屏幕变更时回到分镜及制作链更新。不要因导出成功自动把 readiness 改为 ready。
+
+使用外置可读分镜时，`svg_to_pptx.py` 也传相同的 `--storyboard` 文件。导出或重新导出后，使用与 SVG 阶段相同的分镜来源，逐页核对实际交付的原生文件：
+
+```bash
+python3 ${SKILL_DIR}/scripts/validate_content_fidelity.py <project_path> --pptx <actual.pptx>
+```
 
 存在分镜画面说明时，导出后按[构图兑现](../composition-realization.md)查看实际PPTX渲染并补审查证据；SVG预览、文字保真和可编辑性通过分别报告。
 
@@ -43,7 +49,7 @@ python3 ${SKILL_DIR}/scripts/svg_quality_checker.py <project_path> --mirror-mode
 
 ## 三命令流水线（对应 [`../shared-standards.md`](../shared-standards.md) §5）
 
-**7.0** —— 课程先按实际播放顺序导入来源备注。插页使用其设计行的 speaker_notes_ref。已有短讲师提示可先用于样章，补写后按同一页序重新导入。
+**7.0** —— 有机器交接包时，先按实际播放顺序导入来源备注。插页使用其设计行的 speaker_notes_ref。已有短讲师提示可先用于样章，补写后按同一页序重新导入。
 ```bash
 python3 ${SKILL_DIR}/scripts/import_course_notes.py <course-handoff> <project_path>
 ```

@@ -107,6 +107,9 @@ def has_utterances(film):
 def scene_utterances(film, scene):
     """Return declared jobs, keeping unresolved default voiceId as None."""
     cast = _cast(film)
+    style = film.get('narrationStyle', 'standard')
+    if style not in ('standard', 'live-spoken'):
+        raise ValueError('narrationStyle 仅支持 standard 或 live-spoken')
     scenes = film.get('scenes', [])
     if not isinstance(scenes, list):
         raise ValueError('scenes 必须为数组')
@@ -116,6 +119,8 @@ def scene_utterances(film, scene):
             raise ValueError('scene 必须为对象')
         jobs = _scene_jobs(current, cast)
         for job in jobs:
+            if style == 'live-spoken' and job['speakerId'] == 'narrator':
+                job['narrationStyle'] = style
             if job['id'] in seen:
                 raise ValueError(f'台词 id 在项目内必须唯一：{job["id"]}')
             seen.add(job['id'])
@@ -129,6 +134,8 @@ def scene_utterances(film, scene):
 def request_fingerprint(job):
     request = {key: job.get(key) for key in ('id', 'speakerId', 'voiceId', 'text')}
     request['performance'] = performance(job.get('performance'))
+    if job.get('narrationStyle') == 'live-spoken':
+        request['narrationStyle'] = 'live-spoken'
     raw = json.dumps(request, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
     return hashlib.sha256(raw).hexdigest()
 

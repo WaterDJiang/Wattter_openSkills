@@ -23,7 +23,7 @@
 
 ## 与 HTML 背景风格的兼容矩阵
 
-见 [html-background-styles/_index.md](../../templates/html-background-styles/_index.md) 的兼容矩阵。Strategist 选色板后交叉验证风格兼容性（`✓✓` 优先）。
+见 [html-background-styles/_index.md](../html-background-styles/_index.md) 的兼容矩阵。Strategist 选色板后交叉验证风格兼容性（`✓✓` 优先）。
 
 ## 色板文件结构
 

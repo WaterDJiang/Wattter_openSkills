@@ -18,6 +18,8 @@ Read references/strategist.md
 
 ## Course Handoff 快速路径
 
+接手机器或可读分镜时，§IX 逐页引用原文位置并记录版式。内容选择、标题和结论沿用分镜；设计取舍仅涉及呈现。
+
 输入已通过 `validate_course_handoff.py --require-design` 时：
 
 1. 从 contract 继承页数、受众、章节页序和稳定 `page_id`。
