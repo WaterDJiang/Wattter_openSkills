@@ -1,14 +1,50 @@
 # 公开视频下载 · wtt-video-downloader
 
-把一条公开视频链接保存为本地 MP4。安装后可以直接对助手说：
+下载一条公开视频，提取其文字稿，并生成同名的单片分析。安装后可以直接对助手说：
 
-> 用 wtt-video-downloader 下载这个视频，保存到我的下载文件夹：https://x.com/lemomo_ai/status/2128806523472343444
+> 用 wtt-video-downloader 下载并分析这个视频，保存到我的下载文件夹：https://x.com/lemomo_ai/status/2128806523472343444
+
+## 一次调用会得到什么
+
+以 2026 年 12 月 5 日下载的《视频名称》为例，目标文件夹中会出现 `20261205 视频名称.mp4` 和 `20261205 视频名称.md`。MD 前半部分拆解本片的主题、开头、内容推进和收尾，末尾集中放完整文字稿。范围限于本片，没有评论区分析或下一步建议。说「只下载」可只保留视频。
+
+**默认按最低成本校验。** 有同片完整字幕或可靠文字稿就直接使用；缺稿时先读内嵌字幕，再按需做一次本地语音转写。文字连贯、覆盖完整即可分析。遇到影响意思的数字、错词或缺句，只复核对应片段。纯屏显视频按文字变化取稿，同一句只读一次。需要全片逐句对照时，在请求中加「逐字精校」。
+
+首次本地转写会下载 faster-whisper 和多语言 base 模型，音视频留在本机。无法可靠解读时，保留 MP4 并提示「不能分析，只能下载」。[取稿脚本](scripts/read-transcript)
 
 ## 安装与首次检查
 
 单独安装时，将整个 `wtt-video-downloader` 文件夹放入助手的技能目录，保留 [SKILL.md](SKILL.md) 和 `scripts/` 的相对位置。通过本仓库统一部署的用户可直接使用已安装的技能。
 
-首次通过助手下载时，助手会先检查本机环境。手动运行时，在包含本 README 的目录执行：
+首次通过助手下载时，助手会先检查本机环境。手动运行以下命令时，先打开包含本 README 的目录。
+
+### Windows（PowerShell）
+
+把整个技能文件夹复制到能执行本机命令的助手的技能目录。打开 PowerShell，运行依赖检查：
+
+```powershell
+.\scripts\check-deps.cmd
+```
+
+按检查结果安装缺项。FFmpeg 包同时提供 ffmpeg 和 ffprobe。安装后重开 PowerShell；从助手调用时也重启助手，再运行一次检查。
+
+```powershell
+winget install --id astral-sh.uv --exact
+winget install --id Gyan.FFmpeg --exact
+```
+
+如果设备上没有 WinGet，可按官方说明安装并把可执行文件加入 PATH。[uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/) · [FFmpeg Windows 下载](https://ffmpeg.org/download.html) · [WinGet 的 FFmpeg 包](https://github.com/microsoft/winget-pkgs/tree/master/manifests/g/Gyan/FFmpeg)
+
+以下示例下载视频，再用下载命令返回的实际路径提取文字稿。使用系统自带的 Windows PowerShell 5.1 时，第一行让它按 UTF-8 接收中文路径。需要 GreenVideo 兜底时，另装 Google Chrome。
+
+```powershell
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$url = 'https://x.com/lemomo_ai/status/2128806523472343444'
+$mp4 = uv run --script ".\scripts\video-download" "$url" --output-dir "$HOME\Downloads"
+if ($LASTEXITCODE -eq 0) { uv run --script ".\scripts\read-transcript" "$mp4" }
+```
+
+### macOS / Linux
 
 ```sh
 ./scripts/check-deps
@@ -16,15 +52,17 @@
 
 检查会指出缺少的命令及安装方式。本机需要 uv、ffmpeg 和 ffprobe，后两项由 FFmpeg 提供。首次下载时，uv 会联网把 yt-dlp 和 Playwright 安装到本机隔离环境，之后复用。仅当使用 GreenVideo 路线时需要 Google Chrome。[uv 脚本依赖说明](https://docs.astral.sh/uv/guides/scripts/)
 
-## 在终端下载
+## 下载参数
 
-以下命令从本技能目录运行，将成片保存到下载文件夹：
+macOS / Linux 的下载示例：
 
 ```sh
-./scripts/video-download 'https://x.com/lemomo_ai/status/2128806523472343444' -o "$HOME/Downloads/clip.mp4"
+./scripts/video-download 'https://x.com/lemomo_ai/status/2128806523472343444' --output-dir "$HOME/Downloads"
 ```
 
-省略 `-o` 时，文件保存在运行命令的当前目录，文件名按链接生成。若目标文件已存在，请换一个文件名。下载成功后，终端会输出文件的绝对路径。
+省略 `--output-dir` 时保存到当前目录。默认文件名为 `YYYYMMDD 来源标题.mp4`，同名自动加序号；来源没有可用标题时使用日期和链接标识。显式文件名仍可用 `-o clip.mp4`。下载成功时终端输出实际路径。
+
+终端下载命令只生成 MP4。要查看字幕或语音初稿，运行 `./scripts/read-transcript "视频路径.mp4"`；要生成完整 MD，请通过助手调用本技能。
 
 | 需要什么 | 怎么设置 |
 | --- | --- |
@@ -35,7 +73,7 @@
 | 限制实际画面高度 | 例如 `--max-height 1080`。该值按画面高度计算，720×1280 竖屏的高度是 1280 |
 | 调整等待时间 | 每个后端默认 600 秒，例如 `--timeout 900` 可延长到 15 分钟 |
 
-脚本调用方可以从 stdout 读取成功路径，从 stderr 读取进度、实际分辨率和错误。全部参数见 `./scripts/video-download --help`。
+脚本调用方可以从 stdout 读取成功路径，从 stderr 读取进度、实际分辨率和错误。两个平台的下载参数相同，可在下载命令后加 `--help` 查看。
 
 ## 可以粘贴哪些链接？
 

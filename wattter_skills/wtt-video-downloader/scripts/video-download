@@ -6,6 +6,7 @@
 """下载单个公开分享链接，按指定顺序尝试 yt-dlp 和 GreenVideo。"""
 
 import argparse
+from datetime import date
 import asyncio
 import hashlib
 import json
@@ -17,6 +18,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from urllib.parse import urlsplit
 
 
@@ -42,17 +44,40 @@ def download_ytdlp(url, target, height, timeout):
         "--playlist-end", "1", "--abort-on-unavailable-fragments", "--no-simulate", "--socket-timeout", "25",
         "--retries", "2", "--fragment-retries", "2", "--progress", "--newline",
         "--progress-delta", "3", "--merge-output-format", "mp4", "--remux-video", "mp4",
-        *formats,
+        "--write-info-json", *formats,
         "-P", str(target.parent), "-o", "media.%(ext)s", "--", url,
     ]
     # yt-dlp may spawn ffmpeg. Stop the group on timeout or Ctrl-C.
-    with subprocess.Popen(command, stdout=sys.stderr, start_new_session=True) as process:
+    windows = sys.platform == "win32"
+    launch_options = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if windows
+                      else {"start_new_session": True})
+    with subprocess.Popen(command, stdout=sys.stderr, **launch_options) as process:
         try:
             if process.wait(timeout=timeout):
                 raise ValueError(f"yt-dlp 退出码 {process.returncode}，见上方错误")
         finally:
             if process.poll() is None:
-                os.killpg(process.pid, signal.SIGKILL)
+                if windows:
+                    taskkill = Path(os.environ["SystemRoot"], "System32", "taskkill.exe")
+                    try:
+                        stopped = subprocess.run(
+                            [str(taskkill), "/PID", str(process.pid), "/T", "/F"],
+                            stdout=subprocess.DEVNULL, timeout=15,
+                        )
+                        if stopped.returncode and process.poll() is None:
+                            log(f"taskkill 退出码 {stopped.returncode}，无法确认子进程已终止")
+                    finally:
+                        if process.poll() is None:
+                            process.kill()
+                else:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass  # 子进程在 poll 和 killpg 之间退出。
+    metadata = target.parent / "media.info.json"
+    if metadata.is_file():
+        return json.loads(metadata.read_text(encoding="utf-8")).get("title")
+    return None
 
 
 def quality_index(labels, height):
@@ -107,6 +132,7 @@ async def download_green(url, target, height):
             row = page.get_by_text("视频", exact=True).locator("..")
             buttons = row.get_by_role("button")
             messages = page.locator(".n-message--error-type, .n-dialog, [role=dialog]")
+            title = None
             selected = None
             final_clicked = False
             last_progress = ""
@@ -120,8 +146,11 @@ async def download_green(url, target, height):
                         source = await media.evaluate("v => v.currentSrc")
                         if urlsplit(source).scheme in ("http", "https"):
                             await copy_public_stream(source, target)
-                            return
+                            return title
                 elif selected is None and await buttons.count():
+                    title_field = page.get_by_text("标题", exact=True).locator("xpath=following-sibling::*[1]").first
+                    if await title_field.count():
+                        title = await title_field.inner_text()
                     labels = await buttons.all_inner_texts()
                     selected = quality_index(labels, height)
                     log(f"GreenVideo 选择视频：{labels[selected].strip()}")
@@ -141,6 +170,7 @@ async def download_green(url, target, height):
             download = download_event.result()
             log("GreenVideo 正在接收文件")
             await download.save_as(target)
+            return title
         finally:
             await browser.close()
 
@@ -164,7 +194,7 @@ def verify(target, height):
         raise ValueError("下载器没有产出 MP4")
     probe = subprocess.run(
         ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(target)],
-        capture_output=True, text=True, timeout=30, check=True,
+        capture_output=True, timeout=30, check=True,
     )
     data = json.loads(probe.stdout)
     video = next((s for s in data["streams"] if s["codec_type"] == "video"
@@ -176,12 +206,46 @@ def verify(target, height):
     if "mp4" not in data["format"]["format_name"].split(",") or float(data["format"].get("duration", 0)) <= 0:
         raise ValueError("输出容器或时长无效")
     log(f'{video["width"]}×{video["height"]}，{data["format"]["duration"]} 秒')
+    return data["format"].get("tags", {}).get("title")
+
+
+def publish_new(target, path):
+    # 临时文件与目标同卷。Windows 的 rename 在目标已存在时失败。
+    if sys.platform == "win32":
+        os.rename(target, path)
+    else:
+        os.link(target, path)
+
+
+def publish_video(target, directory, title, url, day):
+    name = unicodedata.normalize("NFC", title or "")
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]', " ", name)
+    name = " ".join(name.split()).strip(" .")
+    name = name.encode("utf-8")[:200].decode("utf-8", errors="ignore").rstrip(" .")
+    if not name:
+        name = "视频-" + hashlib.sha256(url.encode()).hexdigest()[:12]
+        log("来源未提供可用标题，使用链接标识命名")
+    stem = f"{day} {name}"
+    index = 1
+    while True:
+        suffix = "" if index == 1 else f" ({index})"
+        path = directory / f"{stem}{suffix}.mp4"
+        index += 1
+        if os.path.lexists(path.with_suffix(".md")):
+            continue
+        try:
+            publish_new(target, path)
+            return path
+        except FileExistsError:
+            continue
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", help="公开单视频 HTTP(S) 链接")
-    parser.add_argument("-o", "--output", type=Path, help="目标 .mp4 文件，默认按链接生成文件名")
+    destination = parser.add_mutually_exclusive_group()
+    destination.add_argument("-o", "--output", type=Path, help="显式指定 .mp4 文件名")
+    destination.add_argument("--output-dir", type=Path, help="保存目录，默认在当前目录以 YYYYMMDD 标题命名")
     parser.add_argument("--backend", choices=BACKENDS, default="auto", help="auto 默认 yt-dlp 优先")
     parser.add_argument("--max-height", type=int, help="限制实际画面高度（像素）；默认保留源尺寸，多档优先 480p")
     parser.add_argument("--timeout", type=int, default=600, help="每个后端的超时秒数，默认 600")
@@ -191,24 +255,25 @@ def main():
         parser.error("请输入公开 HTTP(S) 视频链接")
     if args.timeout <= 0 or (args.max_height is not None and args.max_height <= 0):
         parser.error("高度和超时必须大于零")
-    slug = hashlib.sha256(args.url.encode()).hexdigest()[:12]
-    output = (args.output or Path(f"video-{slug}.mp4")).expanduser().absolute()
-    if output.suffix.lower() != ".mp4" or os.path.lexists(output):
+    day = date.today().strftime("%Y%m%d")
+    output = args.output.expanduser().absolute() if args.output else None
+    if output and (output.suffix.lower() != ".mp4" or os.path.lexists(output)):
         parser.error("目标须为尚不存在的 .mp4 文件")
+    directory = output.parent if output else (args.output_dir or Path.cwd()).expanduser().absolute()
     for tool in ("ffprobe", "ffmpeg"):
         if not shutil.which(tool):
             parser.error(f"缺少 {tool}，请安装 FFmpeg")
-    output.parent.mkdir(parents=True, exist_ok=True)
+    directory.mkdir(parents=True, exist_ok=True)
     for backend in BACKENDS[args.backend]:
         log(f"尝试 {backend}")
-        with tempfile.TemporaryDirectory(dir=output.parent, prefix=".video-download-") as folder:
+        with tempfile.TemporaryDirectory(dir=directory, prefix=".video-download-") as folder:
             target = Path(folder, "media.mp4")
             try:
                 if backend == "yt-dlp":
-                    download_ytdlp(args.url, target, args.max_height, args.timeout)
+                    title = download_ytdlp(args.url, target, args.max_height, args.timeout)
                 else:
-                    asyncio.run(asyncio.wait_for(download_green(args.url, target, args.max_height), args.timeout))
-                verify(target, args.max_height)
+                    title = asyncio.run(asyncio.wait_for(download_green(args.url, target, args.max_height), args.timeout))
+                media_title = verify(target, args.max_height)
             except (TimeoutError, subprocess.TimeoutExpired):
                 log(f"{backend} 超时（{args.timeout} 秒）")
                 continue
@@ -221,7 +286,10 @@ def main():
                     raise
                 log(f"{backend} 失败：{err}")
                 continue
-            os.link(target, output)  # 原子发布；并发任务不会覆盖先完成的文件。
+            if output:
+                publish_new(target, output)
+            else:
+                output = publish_video(target, directory, title or media_title, args.url, day)
             log(f"下载成功，使用 {backend}")
             print(output)
             return 0
@@ -229,6 +297,8 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32" and not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
     try:
         sys.exit(main())
     except KeyboardInterrupt:

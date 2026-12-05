@@ -1,0 +1,90 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""输出一部视频的字幕或本地语音转写，供宿主核对并分析。"""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+def read_captions(video, streams):
+    tracks = [s for s in streams if s["codec_type"] == "subtitle"
+              and not s.get("disposition", {}).get("forced")]
+    tracks.sort(key=lambda s: not s.get("disposition", {}).get("default"))
+    for track in tracks:
+        result = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-map", f"0:{track['index']}",
+             "-f", "srt", "pipe:1"], capture_output=True,
+        )
+        if result.returncode or not result.stdout.strip():
+            continue
+        captions = result.stdout.decode("utf-8-sig").replace("\r\n", "\n").strip()
+        if re.search(r"-->[^\n]*\n[^\n]*[^\W_]", captions, re.UNICODE):
+            language = track.get("tags", {}).get("language", "und")
+            print(f"内嵌字幕（{language}）\n\n{captions}")
+            return True
+    return False
+
+
+def timestamp(seconds):
+    whole = int(seconds)
+    return f"{whole // 3600:02d}:{whole // 60 % 60:02d}:{whole % 60:02d}"
+
+
+def read_speech(video):
+    from faster_whisper import WhisperModel
+    import numpy as np
+
+    model = WhisperModel("base", device="cpu", compute_type="int8")
+    audio = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-v", "error", "-i", str(video), "-map", "0:a:0",
+        "-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1",
+    ])
+    samples = np.frombuffer(audio, dtype="<f4")
+    segments, info = model.transcribe(samples, vad_filter=True, condition_on_previous_text=False)
+    lines = [f"[{timestamp(s.start)}–{timestamp(s.end)}] {s.text.strip()}"
+             for s in segments if s.text.strip()]
+    if not lines:
+        raise ValueError("未辨识出语音")
+    print(f"本地 ASR 初稿（{info.language}）\n\n" + "\n".join(lines))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("video", type=Path)
+    parser.add_argument("--speech", action="store_true", help="跳过字幕，直接识别原声")
+    parser.add_argument("--asr-worker", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    video = args.video.resolve(strict=True)
+    if args.asr_worker:
+        read_speech(video)
+        return 0
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(video)],
+        capture_output=True, check=True,
+    )
+    streams = json.loads(result.stdout)["streams"]
+    if not args.speech and read_captions(video, streams):
+        return 0
+    if not any(s["codec_type"] == "audio" for s in streams):
+        raise ValueError("没有可读字幕或音轨")
+    print("正在本机转写音轨。首次使用需要下载语音模型。", file=sys.stderr)
+    return subprocess.run(
+        ["uv", "run", "--no-project", "--python", "3.12", "--with", "faster-whisper>=1.1,<2",
+         "python", str(Path(__file__).resolve()), "--asr-worker", str(video)]
+    ).returncode
+
+
+if __name__ == "__main__":
+    if sys.platform == "win32" and not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, ImportError) as error:
+        sys.exit(f"取稿失败：{error}")
