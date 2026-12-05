@@ -1,0 +1,29 @@
+#!/bin/sh
+# 首次下载前检查系统工具；脚本的 Python 依赖由 uv 准备。
+status=0
+if ! command -v uv >/dev/null 2>&1; then
+    printf '%s\n' '缺少 uv，或 uv 不在 PATH 中。安装说明：https://docs.astral.sh/uv/getting-started/installation/' >&2
+    if command -v brew >/dev/null 2>&1; then
+        printf '%s\n' '可运行：brew install uv' >&2
+    fi
+    status=1
+fi
+
+missing_media_tools=
+for tool in ffmpeg ffprobe; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        missing_media_tools="${missing_media_tools:+$missing_media_tools、}$tool"
+    fi
+done
+if [ -n "$missing_media_tools" ]; then
+    printf '找不到 %s。请安装含 ffmpeg 和 ffprobe 的 FFmpeg 并加入 PATH：https://ffmpeg.org/download.html\n' "$missing_media_tools" >&2
+    if command -v brew >/dev/null 2>&1; then
+        printf '%s\n' '可运行：brew install ffmpeg' >&2
+    fi
+    status=1
+fi
+
+if [ "$status" -eq 0 ]; then
+    printf '%s\n' '已找到 uv、ffmpeg、ffprobe。首次下载时 uv 会自动准备 yt-dlp 和 Playwright；GreenVideo 路线另需 Google Chrome。'
+fi
+exit "$status"

@@ -1,0 +1,237 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["yt-dlp", "playwright>=1.49,<2"]
+# ///
+"""下载单个公开分享链接，按指定顺序尝试 yt-dlp 和 GreenVideo。"""
+
+import argparse
+import asyncio
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from urllib.parse import urlsplit
+
+
+BACKENDS = {
+    "auto": ("yt-dlp", "greenvideo"),
+    "greenvideo-first": ("greenvideo", "yt-dlp"),
+    "yt-dlp": ("yt-dlp",),
+    "greenvideo": ("greenvideo",),
+}
+
+
+def log(message):
+    print(message, file=sys.stderr, flush=True)
+
+
+def download_ytdlp(url, target, height, timeout):
+    if height is None:
+        formats = ["--format-sort-force", "-S", "res~480", "-f", "bv*+ba/b/bv"]
+    else:
+        formats = ["-f", f"bv[height<={height}]+ba/b[height<=?{height}]"]
+    command = [
+        sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-playlist",
+        "--playlist-end", "1", "--abort-on-unavailable-fragments", "--no-simulate", "--socket-timeout", "25",
+        "--retries", "2", "--fragment-retries", "2", "--progress", "--newline",
+        "--progress-delta", "3", "--merge-output-format", "mp4", "--remux-video", "mp4",
+        *formats,
+        "-P", str(target.parent), "-o", "media.%(ext)s", "--", url,
+    ]
+    # yt-dlp may spawn ffmpeg. Stop the group on timeout or Ctrl-C.
+    with subprocess.Popen(command, stdout=sys.stderr, start_new_session=True) as process:
+        try:
+            if process.wait(timeout=timeout):
+                raise ValueError(f"yt-dlp 退出码 {process.returncode}，见上方错误")
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+
+
+def quality_index(labels, height):
+    choices = []
+    for index, label in enumerate(labels):
+        dimensions = re.search(r"(\d{2,5})\s*[x×*]\s*(\d{2,5})", label, re.I)
+        grade = re.search(r"(\d{2,4})\s*p", label, re.I)
+        if dimensions:
+            width, pixels_high = map(int, dimensions.groups())
+            pixels = min(width, pixels_high) if height is None else pixels_high
+        elif grade:
+            pixels = int(grade[1])
+        else:
+            continue
+        choices.append((pixels, index))
+
+    if height is None:
+        if choices:
+            return min(choices, key=lambda item: (abs(item[0] - 480), item[0]))[1]
+        return next((i for i, label in enumerate(labels) if "默认" in label), 0)
+
+    allowed = [choice for choice in choices if choice[0] <= height]
+    if allowed:
+        return max(allowed)[1]
+    if len(labels) == 1 and not choices:
+        return 0  # 无画质标签时在落盘后检查实际高度。
+    raise ValueError(f"没有可确认的高度 ≤{height} 像素的视频选项：{labels}")
+
+
+async def download_green(url, target, height):
+    from playwright.async_api import async_playwright
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(channel="chrome")
+        try:
+            context = await browser.new_context(accept_downloads=True, locale="zh-CN")
+            page = await context.new_page()
+            download_event = asyncio.get_running_loop().create_future()
+
+            def on_download(download):
+                if not download_event.done():
+                    download_event.set_result(download)
+
+            page.on("download", on_download)
+            context.on("page", lambda popup: popup.on("download", on_download))
+            await page.goto("https://greenvideo.cc/", wait_until="load")
+            # Nuxt 首屏已有表单，要等 Vue 挂载后提交才能触发解析。
+            await page.wait_for_function("() => !!document.querySelector('#__nuxt')?.__vue_app__")
+            await page.get_by_role("textbox").first.fill(url)
+            await page.get_by_role("button", name="开始", exact=True).click()
+            log("已提交 GreenVideo 表单，等待解析结果")
+            row = page.get_by_text("视频", exact=True).locator("..")
+            buttons = row.get_by_role("button")
+            messages = page.locator(".n-message--error-type, .n-dialog, [role=dialog]")
+            selected = None
+            final_clicked = False
+            last_progress = ""
+            while not download_event.done():
+                if await messages.count() and await messages.first.is_visible():
+                    raise ValueError("GreenVideo：" + (await messages.first.inner_text())[:250])
+                if len(context.pages) > 1:
+                    # 部分公开链接在浏览器播放器中打开。
+                    media = context.pages[-1].locator("video").first
+                    if await media.count():
+                        source = await media.evaluate("v => v.currentSrc")
+                        if urlsplit(source).scheme in ("http", "https"):
+                            await copy_public_stream(source, target)
+                            return
+                elif selected is None and await buttons.count():
+                    labels = await buttons.all_inner_texts()
+                    selected = quality_index(labels, height)
+                    log(f"GreenVideo 选择视频：{labels[selected].strip()}")
+                    await buttons.nth(selected).click()
+                elif selected is not None and not final_clicked:
+                    button = buttons.nth(selected)
+                    if await button.count() and "点击下载" in await button.inner_text():
+                        await button.click()
+                        final_clicked = True
+                progress = page.get_by_text(re.compile(r"^\d+(?:\.\d+)?%$")).first
+                if await progress.count() and await progress.is_visible():
+                    value = await progress.inner_text()
+                    if value != last_progress:
+                        log(f"GreenVideo 处理进度 {value}")
+                        last_progress = value
+                await asyncio.sleep(0.5)
+            download = download_event.result()
+            log("GreenVideo 正在接收文件")
+            await download.save_as(target)
+        finally:
+            await browser.close()
+
+
+async def copy_public_stream(url, target):
+    process = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "https,http,tcp,tls,crypto",
+        "-i", url, "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", str(target),
+    )
+    try:
+        if await process.wait():
+            raise ValueError("无法保存播放器中的公开媒体流")
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+
+
+def verify(target, height):
+    if not target.is_file():
+        raise ValueError("下载器没有产出 MP4")
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(target)],
+        capture_output=True, text=True, timeout=30, check=True,
+    )
+    data = json.loads(probe.stdout)
+    video = next((s for s in data["streams"] if s["codec_type"] == "video"
+                  and not s.get("disposition", {}).get("attached_pic")), None)
+    if not video or video.get("height", 0) <= 0:
+        raise ValueError("输出缺少有效的视频轨")
+    if height is not None and video["height"] > height:
+        raise ValueError(f"输出高度 {video['height']} 超过上限 {height} 像素")
+    if "mp4" not in data["format"]["format_name"].split(",") or float(data["format"].get("duration", 0)) <= 0:
+        raise ValueError("输出容器或时长无效")
+    log(f'{video["width"]}×{video["height"]}，{data["format"]["duration"]} 秒')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("url", help="公开单视频 HTTP(S) 链接")
+    parser.add_argument("-o", "--output", type=Path, help="目标 .mp4 文件，默认按链接生成文件名")
+    parser.add_argument("--backend", choices=BACKENDS, default="auto", help="auto 默认 yt-dlp 优先")
+    parser.add_argument("--max-height", type=int, help="限制实际画面高度（像素）；默认保留源尺寸，多档优先 480p")
+    parser.add_argument("--timeout", type=int, default=600, help="每个后端的超时秒数，默认 600")
+    args = parser.parse_args()
+    parts = urlsplit(args.url)
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
+        parser.error("请输入公开 HTTP(S) 视频链接")
+    if args.timeout <= 0 or (args.max_height is not None and args.max_height <= 0):
+        parser.error("高度和超时必须大于零")
+    slug = hashlib.sha256(args.url.encode()).hexdigest()[:12]
+    output = (args.output or Path(f"video-{slug}.mp4")).expanduser().absolute()
+    if output.suffix.lower() != ".mp4" or os.path.lexists(output):
+        parser.error("目标须为尚不存在的 .mp4 文件")
+    for tool in ("ffprobe", "ffmpeg"):
+        if not shutil.which(tool):
+            parser.error(f"缺少 {tool}，请安装 FFmpeg")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    for backend in BACKENDS[args.backend]:
+        log(f"尝试 {backend}")
+        with tempfile.TemporaryDirectory(dir=output.parent, prefix=".video-download-") as folder:
+            target = Path(folder, "media.mp4")
+            try:
+                if backend == "yt-dlp":
+                    download_ytdlp(args.url, target, args.max_height, args.timeout)
+                else:
+                    asyncio.run(asyncio.wait_for(download_green(args.url, target, args.max_height), args.timeout))
+                verify(target, args.max_height)
+            except (TimeoutError, subprocess.TimeoutExpired):
+                log(f"{backend} 超时（{args.timeout} 秒）")
+                continue
+            except (ValueError, OSError, subprocess.SubprocessError, ImportError) as err:
+                log(f"{backend} 失败：{err}")
+                continue
+            except Exception as err:
+                # Playwright 是可选运行路径，其异常类型由独立包提供。
+                if not type(err).__module__.startswith("playwright."):
+                    raise
+                log(f"{backend} 失败：{err}")
+                continue
+            os.link(target, output)  # 原子发布；并发任务不会覆盖先完成的文件。
+            log(f"下载成功，使用 {backend}")
+            print(output)
+            return 0
+    return 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except OSError as error:
+        sys.exit(str(error))

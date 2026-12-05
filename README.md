@@ -4,6 +4,13 @@
 
 ## 最近更新
 
+### 2026-12-05 · 新技能 [wtt-video-downloader](wattter_skills/wtt-video-downloader/README.md)：视频下载
+
+一条命令把单个公开视频保存为本地 MP4：`./scripts/video-download '视频链接' -o clip.mp4`。
+
+- **yt-dlp 与 GreenVideo 双向回退**：主后端失败自动切换，内置首次依赖检查（`scripts/check-deps`），缺什么提示装什么。
+- **画质与参数可控**：支持指定画质、输出路径，配合 wtt-video-editor / wtt-code-video-studio 做素材输入。
+
 ### 2026-12-05 · 新技能 [wtt-ugc-analyzer](wattter_skills/wtt-ugc-analyzer/README.md)：社媒作品拆解
 
 粘贴抖音、小红书作品链接、分享文案、口播稿或评论素材，默认生成一张**创作者拆解卡**：值得学的一招、逐节点的原片结构表、评论区灵感线索三栏齐备。也可以按需定制——只整理原稿、只挖评论选题、对比两条作品的开头或爆点。
@@ -56,6 +63,7 @@
 - **wtt-video-director**：导演。把剧本、故事或参考画面转为分镜表、空间光影与色光、镜头语言、声音设计与资产需求；每镜写清观众信息目标、机位起止路径、首尾状态与相邻镜头的接点依据，输出可直接制作的视听方案。
 - **wtt-video-producer**：制作。把分镜整理为「每个角色一张卡、每个场景一张卡、每个视频片段一张卡」的提示词卡与全片共用关键帧卡，总索引集中登记资产对应、用法与版本；默认交文字制作包，明确授权后才驱动实际生成与逐镜检查。
 - **wtt-video-editor**：视频剪接。用 FFmpeg（附 Python 脚本）把多段实拍或生成视频拼成成片：探测首尾帧接点、修剪重复动作、处理转场与原声衔接，交付可播放 MP4 与注明每处切点依据的剪接单。依赖 Python 3.10+ 与 FFmpeg。
+- **wtt-video-downloader**：视频下载。一条命令把单个公开视频保存为本地 MP4，yt-dlp 与 GreenVideo 双向回退，附首次依赖检查；可作为流水线任一环节的素材输入。
 
 ### 旧设备与阅读工具
 - **[wtt-kindle-revive](wattter_skills/wtt-kindle-revive/README.md)**：Kindle 检查、备份、固定组件部署与日常导书。设备上使用 WTT Reader 文字书架和大按钮控制，复用 KOReader、成熟微信读书插件与 SSH/SFTP；首台 PW1/5.6.1.1 已有本地与微信正文阅读反馈，Wi-Fi 真机传书尚未验收，其它机型需单独确认。支持把完整 Skill 目录交给 WorkBuddy 或其它本地 Agent 按说明执行。
