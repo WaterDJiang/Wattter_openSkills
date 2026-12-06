@@ -4,6 +4,10 @@
 
 ## 最近更新
 
+### 2026-12-06 · [离线练习题库](wattter_skills/wtt-course-quiz-html/README.md)
+
+上传讲义即可得到一个可离线打开的 HTML 练习网页。可附旧题供分析考法、按新材料出题，也可保留原题转成网页。
+
 ### 2026-12-05 · 新技能 [wtt-video-downloader](wattter_skills/wtt-video-downloader/README.md)：视频下载与单片分析
 
 一条命令把单个公开视频保存为本地 MP4，并默认生成同名分析 MD：`./scripts/video-download '视频链接' --output-dir 目录`。
@@ -40,6 +44,10 @@
 
 ### 产品与竞品分析
 - **wtt-app-review-insights**：App Store 评论洞察分析工具。输入 App 名称、URL 或 App ID，自动抓取评论并通过 AI 深度挖掘产品痛点、机会、正面信号、用户分层、版本风险和行动建议，输出结构化洞察报告。
+
+### 课程练习
+
+- [wtt-course-quiz-html](wattter_skills/wtt-course-quiz-html/README.md) — 学员可自选题量和题型，逐题查看解析、原文，保存进度并重做错题。
 
 ### 演示文稿与视觉表达
 - **wtt-magazine-deck**：杂志风网页演示生成工具。支持生成自包含横向翻页 HTML deck，覆盖 editorial 与 swiss 两种风格，适用于分享、发布会、报告和作品展示。

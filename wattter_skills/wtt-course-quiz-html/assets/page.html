@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>练习题库</title>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<header class="topbar"><div class="container row">
+  <span class="brand"><i aria-hidden="true"></i>练习题库</span>
+  <button type="button" class="compact" id="home" hidden>返回题库</button>
+</div></header>
+<main class="container">
+<p id="notice" class="note" role="status" hidden></p>
+<div id="app"></div><noscript>请启用 JavaScript 后开始练习。</noscript>
+</main>
+<script type="application/json" id="bank">@@DATA@@</script>
+<script type="module">
+/* @@LICENSE@@ */
+@@CORE@@
+@@APP@@
+</script></body></html>

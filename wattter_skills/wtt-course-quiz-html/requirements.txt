@@ -1,0 +1,1 @@
+# 运行时使用 Python 标准库。PDF 提取和图片 OCR 的系统依赖见 README.md。

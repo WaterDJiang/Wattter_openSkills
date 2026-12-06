@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Water's personal collection of AI skills, featuring content publishing, information collection, trend analysis, app review insights, magazine-style deck generation, course PPTX building, wiki building, project harness generation, resume screening, multi-platform OpenCLI publishing, SEO/GEO content writing, multi-style comic/infographic prompt generation, WeChat Official Account comment mining, and a four-skill video creation pipeline (screenwriting, directing, production prompt cards, and FFmpeg editing).",
-    "version": "2.8.2",
+    "version": "2.8.3",
     "license": "CC BY-NC-SA 4.0"
   },
   "plugins": [
@@ -289,6 +289,16 @@
         "name": "Water",
         "email": "wattterjiang@gmail.com"
       }
+    },
+    {
+      "name": "wtt-course-quiz-html-skills",
+      "description": "将讲义或已有试题生成离线 HTML 练习网页，支持参考样题命题、组题、逐题解析和错题重做。",
+      "source": "./wattter_skills/wtt-course-quiz-html",
+      "strict": false,
+      "skills": [
+        "./"
+      ],
+      "version": "0.1.0"
     }
   ]
 }
