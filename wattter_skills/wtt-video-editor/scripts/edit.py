@@ -316,7 +316,7 @@ def soundtrack(config, parent, inputs, base, first_input, total):
 
 def render(plan, output):
     config = json.loads(plan.read_text(encoding="utf-8"))
-    check_keys(config, "width height fps clips soundtrack", "剪接单")
+    check_keys(config, "width height fps clips soundtrack captions", "剪接单")
     width, height, fps = (config.get(key) for key in ("width", "height", "fps"))
     if any(type(size) is not int or size < 2 or size % 2 for size in (width, height)):
         raise ValueError("width 和 height 须为正偶数")
@@ -339,6 +339,20 @@ def render(plan, output):
         audio_label = "[soundtrack]"
     with TemporaryDirectory(prefix=".ffedit-", dir=output.parent) as directory:
         candidate = Path(directory) / "render.mp4"
+        captions = []
+        if "captions" in config:
+            try:
+                from captions import prepare
+            except ModuleNotFoundError as error:
+                if error.name != "PIL":
+                    raise
+                raise ValueError("字幕渲染需要 Pillow，请在当前 Python 环境运行 python3 -m pip install 'Pillow>=9.1'") from error
+            layer, captions = prepare(config["captions"], plan.parent, Path(directory),
+                                      width, height, fps, frames)
+            index = len(clips) + len(tracks)
+            inputs.extend(("-f", "concat", "-safe", "0", "-i", layer))
+            graph += f";{video_label}[{index}:v]overlay=eof_action=repeat[captioned]"
+            video_label = "[captioned]"
         run(*FFMPEG, "-xerror", *inputs, "-filter_complex", graph,
             "-map", video_label, "-map", audio_label, "-c:v", "libx264",
             "-crf", "17", "-preset", "fast", "-pix_fmt", "yuv420p",
@@ -356,7 +370,8 @@ def render(plan, output):
             "-f", "null", "-")
         os.link(candidate, output)
     return {"output": str(output), "fps": fps, "frames": frames,
-            "seconds": frames / fps, "timeline": timeline, **({"soundtrack": tracks} if tracks else {})}
+            "seconds": frames / fps, "timeline": timeline, **({"soundtrack": tracks} if tracks else {}),
+            **({"captions": captions} if captions else {})}
 
 
 def make_voice(args):
