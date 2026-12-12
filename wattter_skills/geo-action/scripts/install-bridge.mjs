@@ -16,12 +16,14 @@ const files = ['SKILL.md', 'README.md', 'requirements.txt', 'agents/openai.yaml'
 
 // The 0.3.3 installer replaces entire directories. Compare only known Skill files,
 // and never follow links or read any extra files in a user's installation.
-function signature(directory, relative = '') {
+function signature(directory, relative = '', sourceRoot = false) {
   const hash = createHash('sha256')
   for (const name of readdirSync(directory).sort()) {
     const file = join(directory, name)
     const key = relative + name
     const info = lstatSync(file)
+    // Claude Code tracks sessions in the downloaded plugin cache, never in the payload.
+    if (sourceRoot && key === '.in_use' && info.isDirectory()) continue
     hash.update(key)
     if (info.isDirectory() && ['agents', 'scripts'].includes(key)) {
       hash.update(signature(file, key + '/'))
@@ -42,7 +44,7 @@ function stageSkill(payload) {
       ? join(home, 'Library/Application Support/GEO Action')
       : join(process.env.XDG_DATA_HOME || join(home, '.local/share'), 'geo-action')
   const staged = join(payload, 'skills/geo-action')
-  const known = [signature(skill), signature(staged)]
+  const known = [signature(skill, '', true), signature(staged)]
   for (const root of [join(home, '.codex'), join(home, '.claude'), data]) {
     const destination = join(root, 'skills/geo-action')
     const info = lstatSync(destination, { throwIfNoEntry: false })

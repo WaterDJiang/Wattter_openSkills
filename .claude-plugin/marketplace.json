@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Water's personal collection of AI skills, featuring content publishing, information collection, trend analysis, app review insights, magazine-style deck generation, course PPTX building, wiki building, project harness generation, resume screening, multi-platform OpenCLI publishing, SEO/GEO content writing, multi-style comic/infographic prompt generation, WeChat Official Account comment mining, and a four-skill video creation pipeline (screenwriting, directing, production prompt cards, and FFmpeg editing).",
-    "version": "2.8.4",
+    "version": "2.8.5",
     "license": "CC BY-NC-SA 4.0"
   },
   "plugins": [
@@ -308,7 +308,7 @@
       "skills": [
         "./"
       ],
-      "version": "0.1.0"
+      "version": "0.1.1"
     }
   ]
 }
