@@ -1,0 +1,1 @@
+# 无 Python 依赖。安装助手使用 Node.js 18+ 内置模块，另需 Chrome、GEO Action 扩展与本机 CLI。

@@ -4,6 +4,14 @@
 
 ## 最近更新
 
+### 2026-12-12 · [GEO Action 多平台草稿](wattter_skills/geo-action/README.md)
+
+让本机 AI 把 Markdown 和配图适配为公众号、知乎等平台的可编辑草稿。**公开发布由你在平台内确认。**
+
+- 只用侧栏，安装 [GEO Action 浏览器扩展](https://chromewebstore.google.com/detail/geo-action/jhghnpcgmihacibcaablneacmbjahdlp) 即可。用 AI 还需安装本技能、Node.js 18+ 和本机 `geo-action` CLI。基础流程无需 API Key。
+- 安装技能后说「用 geo-action 检查连接，安装前先问我」。从插件「设置 → CLI 与本地 AI」复制当前扩展 ID，确认安装后启用或重新连接 CLI。已有用户直接运行 `geo-action doctor --json` 检查连接。
+- 在同一 Chrome 中登录目标平台，再说「用 geo-action 把 ./article.md 准备为公众号和知乎草稿，先给我看检查结果」。确认后创建，打开草稿另行确认。详见 [安装、使用与排错](wattter_skills/geo-action/README.md)。
+
 ### 2026-12-06 · [离线练习题库](wattter_skills/wtt-course-quiz-html/README.md)
 
 上传讲义即可得到一个可离线打开的 HTML 练习网页。可附旧题供分析考法、按新材料出题，也可保留原题转成网页。
@@ -29,6 +37,7 @@
 ## 可用技能
 
 ### 内容发布与自动化
+- **[geo-action](wattter_skills/geo-action/README.md)** — 用浏览器已有登录状态检查文章和配图，按确认的准备结果创建草稿并逐个平台跟踪。
 - **wtt-post-multi-platform**：多平台内容发布助手。用同一入口统一封装微信公众号 API 发布与知乎浏览器自动发布，各平台保留独立实现、配置与资源目录；需要把 Markdown 发布到不同内容平台时调用。
 - **wtt-post-geo**：多平台 GEO 内容发布助手。通过“官方 API → 浏览器登录态 adapter → OpenCLI UI”分层路由，把同一份内容发布或创建草稿到微信公众号、微博、知乎专栏、CSDN、掘金、百家号、博客园、小红书、Twitter/X；统一处理平台格式、GEO 链接、媒体素材、防重复回退、状态校验与最终链接回报。微博默认生成并发布摘要短帖，只有用户明确要求时才走长文。
 
@@ -95,11 +104,11 @@
 # 1. 添加市场
 /plugin marketplace add WaterDJiang/Wattter_openSkills
 
-# 2. 按需安装单个技能，如 post-multi-platform
-/plugin install wtt-post-multi-platform-skills@wattter-skills
+# 2. 按需安装单个技能，以 GEO Action 为例
+/plugin install geo-action@wattter-skills
 ```
 
-插件名与 marketplace.json 的 `plugins[].name` 一致，格式为 `wtt-<技能名>-skills`。
+插件名以 `marketplace.json` 中的 `plugins[].name` 为准。安装本例后，在新会话中选择 `/geo-action:geo-action`，再按 [首次连接步骤](wattter_skills/geo-action/README.md) 安装并配对本机 CLI。
 
 ### 方式二：Codex
 Codex CLI 原生支持 Agent Skills 开放标准，把技能目录放入其技能目录即可被自动发现：
@@ -107,8 +116,12 @@ Codex CLI 原生支持 Agent Skills 开放标准，把技能目录放入其技�
 ```bash
 git clone https://github.com/WaterDJiang/Wattter_openSkills.git
 mkdir -p ~/.codex/skills
-cp -r Wattter_openSkills/wattter_skills/wtt-post-multi-platform ~/.codex/skills/
+if [ ! -e ~/.codex/skills/geo-action ] && [ ! -L ~/.codex/skills/geo-action ]; then
+  cp -R Wattter_openSkills/wattter_skills/geo-action ~/.codex/skills/
+fi
 ```
+
+以上示例只复制 GEO Action。已有同名目录时会跳过复制，按 [已有用户说明](wattter_skills/geo-action/README.md) 检查连接。
 
 ### 方式三：openskills（跨 Agent 通用）
 适用于任何基于 AGENTS.md 发现技能的代理（Codex、Trae 等）：

@@ -1,0 +1,4 @@
+interface:
+  display_name: "GEO Action 草稿助手"
+  short_description: "检查 Chrome 插件与本机 CLI 连接，确认后创建多平台草稿"
+  default_prompt: "请用 $geo-action 检查本机与 Chrome 插件的连接，缺少组件时先说明改动并等我授权，先不要创建草稿。"
